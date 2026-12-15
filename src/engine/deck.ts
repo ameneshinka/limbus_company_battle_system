@@ -27,11 +27,14 @@ export interface PatternState {
 }
 
 /** 這個單位目前可以放進牌堆的技能（技能組啟用時用技能組的） */
+/** activeSets 裡代表「角色本身技能」的記號 */
+export const BASE_SET = '@base';
+
 export function baseSkills(s: BattleState, unitId: string): string[] {
   const sets = s.activeSets[unitId];
   if (sets && sets.length > 0) {
     const out: string[] = [];
-    for (const id of sets) for (const k of s.skillSets[id]?.skills ?? []) if (!out.includes(k)) out.push(k);
+    for (const id of sets) for (const k of id === BASE_SET ? def(s, unitId).skills : s.skillSets[id]?.skills ?? []) if (!out.includes(k)) out.push(k);
     return out;
   }
   return def(s, unitId).skills;

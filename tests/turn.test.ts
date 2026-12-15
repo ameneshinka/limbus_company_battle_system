@@ -238,3 +238,46 @@ describe('#14 驗收：4 PC 對 1 boss 打完一整場', () => {
     expect(turns).toBeGreaterThan(1);
   });
 });
+
+describe('#15 轉階段的其他觸發', () => {
+  const setup = (units: UnitDef[], skills: AttackSkill[], sets: Record<string, string[]>) => {
+    const b = arena(units, [...hits(...units.map((u) => u.id)), ...skills]).battle;
+    const skillSets = Object.fromEntries(Object.entries(sets).map(([id, sk]) => [id, { id, name: id, skills: sk }]));
+    return { ...b, initial: { ...b.initial, skillSets } };
+  };
+
+  it('第 3 回合加組：牌堆下回合重洗並包含新技能，舊的也留著', () => {
+    const units = [foe('e', 1), ally('a', 5, { skills: ['a.hit'], passives: [{ on: 'turnStart', if: 'turn == 2', limit: { perBattle: 1 }, do: [{ skillSet: 'extra', mode: 'add' }] }] })];
+    let b = run(setup(units, [skill('ult', 9, [9])], { extra: ['ult'] }), T, E, T);
+    expect(last(b).state.decks.a!.pile).not.toContain('ult');
+    b = run(b, E, T);
+    const s = last(b).state;
+    expect(s.activeSets.a).toEqual(['@base', 'extra']);
+    const all = [...s.decks.a!.pile];
+    expect(all).toContain('ult');
+    expect(all).toContain('a.hit');
+  });
+
+  it('隊友倒下時轉階段，並清除自己的狀態、重設資源', () => {
+    const units = [
+      foe('e1', 1, { maxHp: 1 }),
+      foe('boss', 1, {
+        skills: ['boss.hit'],
+        passives: [
+          { on: 'turnStart', do: [{ resource: 'rage', add: 2 }] },
+          { on: 'allyDeath', limit: { perBattle: 1 }, do: [{ skillSet: 'p2', mode: 'replace' }, { clearStatuses: true }, { resource: 'rage', set: 0 }] },
+        ],
+      }),
+      ally('a', 9, { skills: ['a.hit'] }),
+    ];
+    let b = run(setup(units, [skill('fury', 9, [9])], { p2: ['fury'] }), T, { type: 'addStatus', unit: 'boss', status: 'bleed', potency: 3, count: 3 }, P('a#1', 'a.hit', 'e1#1'), R);
+    const s = last(b).state;
+    expect(s.units.e1!.dead).toBe(true);
+    expect(s.units.boss!.statuses.bleed).toBeUndefined();
+    expect(s.units.boss!.resources.rage).toBe(0);
+    expect(s.activeSets.boss).toBeUndefined();
+    b = run(b, E, T);
+    expect(last(b).state.activeSets.boss).toEqual(['p2']);
+    expect(revealed(last(b).state, 'boss')).toContain('fury');
+  });
+});

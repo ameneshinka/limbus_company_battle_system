@@ -4,6 +4,7 @@
 // 引擎只管規則：誰在什麼時候能做什麼。「誰按按鈕」由畫面決定。
 
 import type { Ctx, BattleState } from './state';
+import { BASE_SET } from './deck';
 import { canAct, def, defense, name, skill, unit } from './state';
 import { beginUse, randomFoe, resolveAttack, resolveClash, useSkill, type SkillUse } from './combat';
 import { fire, resolveTargets, type FlowRequest } from './passives';
@@ -65,7 +66,8 @@ export function applyPendingSets(ctx: Ctx): void {
   const t = s.turnState;
   for (const [uid, list] of Object.entries(t.pendingSets)) {
     for (const { set, mode } of list) {
-      const cur = s.activeSets[uid] ?? [];
+      // 還沒換過組時，角色本身的技能算一組（BASE_SET），加組時保留
+      const cur = s.activeSets[uid] ?? [BASE_SET];
       s.activeSets[uid] = mode === 'replace' ? [set] : cur.includes(set) ? cur : [...cur, set];
       ctx.events.push({ kind: 'note', text: `${name(s, uid)} ${mode === 'replace' ? '換成' : '加上'}技能組「${s.skillSets[set]?.name ?? set}」` });
     }
