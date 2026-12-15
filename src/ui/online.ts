@@ -98,7 +98,8 @@ export function onlinePanel(ses: Session, rerender: () => void): HTMLElement {
               // 網址換成 KP 連結：重新整理也會回到這個房間
               history.replaceState(null, '', kpLink(siteBase(), r.room, r.kpToken));
             } catch (e) {
-              error = `開房失敗：${(e as Error).message}`;
+              const msg = (e as Error).message;
+              error = /PERMISSION_DENIED/i.test(msg) ? '開房失敗：Firebase 資料庫還沒貼上這個網站的權限規則（Realtime Database → 規則）。' : `開房失敗：${msg}`;
             }
             busy = false;
             rerender();
