@@ -18,6 +18,20 @@ export interface Coin {
   excision?: boolean;
   /** 這枚硬幣專屬的效果（積木，通常用 coinHeads、hit 等觸發） */
   effects?: Block[];
+  /** 硬幣隨機效果表：攻擊時每擲這枚，依權重抽一種 */
+  table?: CoinTableEntry[];
+}
+
+export interface CoinTableEntry {
+  name?: string;
+  /** 權重，可用算式（例如受狀態影響） */
+  weight: Expr;
+  /** 這一擊改用的傷害類型 */
+  damageType?: DamageType;
+  /** 這枚硬幣威力加減 */
+  power?: number;
+  /** 抽到時額外的命中效果 */
+  effects?: Block[];
 }
 
 export interface SkillTraits {
@@ -25,6 +39,8 @@ export interface SkillTraits {
   ignoreSpeedForClash?: boolean;
   /** 無法被防禦（不觸發對方的防禦技能） */
   undefendable?: boolean;
+  /** 每枚硬幣隨機換一個敵對目標 */
+  randomTargetPerCoin?: boolean;
 }
 
 export interface AttackSkill {
@@ -46,6 +62,8 @@ export interface AttackSkill {
   cost?: Record<string, number>;
   /** 強化版：這個技能是哪個技能的強化（強化效果沒寫 replaces 時用） */
   enhances?: string;
+  /** 強制目標：宣告時目標一律改成這個對象（例如血量最低者、有某狀態者） */
+  forceTarget?: import('./blocks').Selector;
 }
 
 export type DefenseKind = 'guard' | 'evade' | 'counter';
@@ -101,6 +119,8 @@ export interface UnitDef {
   patterns?: Record<string, string[][]>;
   /** 一開始用哪個輪替清單；不填＝用牌堆隨機抽牌 */
   pattern?: string;
+  /** 敵人每回合的行動格數（我方依成長制，不用填） */
+  slots?: number;
   /** 模組欄位：攻防等級（模組關閉時不用） */
   offenseLevel?: number;
   defenseLevel?: number;

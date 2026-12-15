@@ -16,3 +16,4 @@ export * from './statuses';
 export * from './passives';
 export * from './blockcheck';
 export * from './deck';
+export * from './turn';

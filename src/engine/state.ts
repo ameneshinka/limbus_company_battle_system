@@ -8,6 +8,7 @@ import type { BattleEvent } from './events';
 import { BUILTIN_STATUSES } from './statuses';
 import type { FlowRequest } from './passives';
 import type { DeckState, PatternState } from './deck';
+import { emptyTurnState, type TurnState } from './turn';
 
 export interface BattleState {
   turn: number;
@@ -30,6 +31,8 @@ export interface BattleState {
   decks: Record<string, DeckState>;
   /** 每個單位的固定輪替狀態 */
   patterns: Record<string, PatternState>;
+  /** 這回合的行動格、速度、計畫（issue #14） */
+  turnState: TurnState;
   /** 單位狀態（會變） */
   units: Record<string, UnitState>;
   /** 單位順序（內容包順序，同速時用） */
@@ -110,6 +113,7 @@ export function createBattleState(setup: BattleSetup): BattleState {
     activeSets: {},
     speeds: {},
     decks: {},
+    turnState: emptyTurnState(),
     patterns: Object.fromEntries(setup.units.filter((u) => u.pattern).map((u) => [u.id, { name: u.pattern!, index: 0, next: null }])),
     units,
     order: setup.units.map((u) => u.id),

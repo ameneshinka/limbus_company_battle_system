@@ -25,4 +25,5 @@ export type BattleEvent =
   | { kind: 'status'; unit: string; status: string; potency: number; count: number }
   | { kind: 'heal'; unit: string; amount: number }
   | { kind: 'flow'; unit: string; effect: string }
+  | { kind: 'speed'; slot: string; unit: string; speed: number }
   | { kind: 'note'; text: string };

@@ -1,12 +1,12 @@
 // 擲幣與拚點（issue #6）、單方面攻擊（issue #7）、防禦技能（issue #10）
 
-import type { AttackSkill, Coin, DamageType, DefenseSkill, SkillTraits } from './model';
+import type { AttackSkill, Coin, CoinTableEntry, DamageType, DefenseSkill, SkillTraits } from './model';
 import type { PowerKind } from './blocks';
 import type { Ctx } from './state';
 import { canAct, def, defense, name, unit } from './state';
 import { headsChance, addSp } from './sanity';
 import { applyDamage, computeDamage } from './damage';
-import { fire, modsOf } from './passives';
+import { fire, modsOf, value } from './passives';
 
 export type CoinStatus = 'active' | 'broken' | 'spentUnbreakable';
 
@@ -194,30 +194,41 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
   }
 
   let running = 0;
-  for (const slot of coins) {
-    if (atk.dead || tgt.dead) break;
+  for (const slot0 of coins) {
+    if (atk.dead) break;
+    // 每枚硬幣隨機換目標，或固定打原本的目標
+    const tid = use.traits.randomTargetPerCoin ? randomFoe(ctx, use.unit) : targetId;
+    if (!tid) break;
+    const tg = unit(s, tid);
+    if (tg.dead) break;
+    // 硬幣隨機效果表：這一枚抽一種效果（傷害類型、威力、命中效果）
+    const entry = slot0.coin.table ? pickTableEntry(ctx, use, slot0, tid) : undefined;
+    const slot: CoinSlot = entry
+      ? { ...slot0, coin: { ...slot0.coin, power: slot0.coin.power + (entry.power ?? 0), effects: [...(slot0.coin.effects ?? []), ...(entry.effects ?? [])] } }
+      : slot0;
+    const dtype = entry?.damageType ?? use.damageType;
     const am = modsOf(s, use.unit);
     const base = use.basePower + am.basePower + use.extra.base;
     // 流血之類「擲攻擊硬幣時」的效果
-    fire(ctx, 'coinFlip', { self: use.unit, target: targetId, use, coin: slot, clashCount });
+    fire(ctx, 'coinFlip', { self: use.unit, target: tid, use, coin: slot, clashCount });
     if (atk.dead) break;
     const heads = flip(ctx, use, slot, '攻擊');
     const coinExtra = { power: 0 };
-    fire(ctx, heads ? 'coinHeads' : 'coinTails', { self: use.unit, target: targetId, use, coin: slot, heads, coinExtra, clashCount });
+    fire(ctx, heads ? 'coinHeads' : 'coinTails', { self: use.unit, target: tid, use, coin: slot, heads, coinExtra, clashCount });
     if (heads) running += slot.coin.power + am.coinPower + use.extra.coin + coinExtra.power;
     const power = opt.fixedPowerOne ? 1 : floorPower(ctx, base + running + am.finalPower + use.extra.final);
 
-    if (evadeId && !evadeFailed) {
-      const e = useSkill(ctx, targetId, defense(s, evadeId));
-      const tm = modsOf(s, targetId);
+    if (evadeId && !evadeFailed && tid === targetId) {
+      const e = useSkill(ctx, tid, defense(s, evadeId));
+      const tm = modsOf(s, tid);
       let ep = e.basePower + tm.basePower;
       for (const es of e.coins) if (flip(ctx, e, es, '閃避')) ep += es.coin.power + tm.coinPower;
       ep = floorPower(ctx, ep + tm.finalPower);
       const success = ep > power || (ep === power && s.settings.defense.evadeTie === 'success');
-      ctx.events.push({ kind: 'evade', target: targetId, coinIndex: slot.index, evadePower: ep, attackPower: power, success });
+      ctx.events.push({ kind: 'evade', target: tid, coinIndex: slot.index, evadePower: ep, attackPower: power, success });
       if (success) {
-        fire(ctx, 'evadeSuccess', { self: targetId, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
-        fire(ctx, 'defenseSuccess', { self: targetId, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
+        fire(ctx, 'evadeSuccess', { self: tid, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
+        fire(ctx, 'defenseSuccess', { self: tid, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
         continue;
       }
       evadeFailed = true;
@@ -227,21 +238,21 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
     let crit = false;
     if (atkMods.critChance > 0) crit = ctx.roller.chance(Math.min(1, atkMods.critChance), `${name(s, use.unit)} 暴擊判定`);
     const hit = { mult: 0, shieldMult: 0 };
-    const hitScope = { self: use.unit, target: targetId, use, coin: slot, heads, power, clashCount, hit };
+    const hitScope = { self: use.unit, target: tid, use, coin: slot, heads, power, clashCount, hit };
     fire(ctx, 'beforeHit', hitScope);
-    fire(ctx, 'beforeHitTaken', { ...hitScope, self: targetId, target: use.unit, use: undefined, oppUse: use, coin: undefined });
-    if (atk.dead || tgt.dead) break;
-    const tdef = def(s, targetId);
-    const resistTier = use.damageType ? tdef.resist?.[use.damageType] : undefined;
+    fire(ctx, 'beforeHitTaken', { ...hitScope, self: tid, target: use.unit, use: undefined, oppUse: use, coin: undefined });
+    if (atk.dead || tg.dead) continue;
+    const tdef = def(s, tid);
+    const resistTier = dtype ? tdef.resist?.[dtype] : undefined;
     const { damage: baseDamage } = computeDamage(
       {
         power,
         clashCount,
         crit,
         attacker: atkMods,
-        target: modsOf(s, targetId, use.damageType),
-        targetStaggerLevel: tgt.staggerLevel,
-        ...(use.damageType ? { damageType: use.damageType } : {}),
+        target: modsOf(s, tid, dtype),
+        targetStaggerLevel: tg.staggerLevel,
+        ...(dtype ? { damageType: dtype } : {}),
         ...(resistTier ? { resistMultiplier: s.settings.resist[resistTier] } : {}),
         ...(def(s, use.unit).offenseLevel !== undefined ? { offenseLevel: def(s, use.unit).offenseLevel } : {}),
         ...(tdef.defenseLevel !== undefined ? { defenseLevel: tdef.defenseLevel } : {}),
@@ -249,12 +260,12 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
       s.settings,
     );
     const damage = hit.mult === 0 ? baseDamage : Math.max(0, Math.floor(baseDamage * (1 + hit.mult) + 1e-9));
-    const r = applyDamage(ctx, targetId, damage, { source: use.unit, canStagger: true, shieldMult: hit.shieldMult });
-    ctx.events.push({ kind: 'hit', attacker: use.unit, target: targetId, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
-    const after = { self: use.unit, target: targetId, use, coin: slot, heads, power, damage, clashCount };
+    const r = applyDamage(ctx, tid, damage, { source: use.unit, canStagger: true, shieldMult: hit.shieldMult });
+    ctx.events.push({ kind: 'hit', attacker: use.unit, target: tid, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
+    const after = { self: use.unit, target: tid, use, coin: slot, heads, power, damage, clashCount };
     if (crit) fire(ctx, 'crit', after);
     fire(ctx, 'hit', after);
-    fire(ctx, 'hitTaken', { ...after, self: targetId, target: use.unit, use: undefined, oppUse: use, coin: undefined });
+    fire(ctx, 'hitTaken', { ...after, self: tid, target: use.unit, use: undefined, oppUse: use, coin: undefined });
   }
   fire(ctx, 'attackEnd', { self: use.unit, target: targetId, use, clashCount });
   if (evadeId) consumeDefense(ctx, targetId, evadeId);
@@ -274,4 +285,32 @@ function consumeDefense(ctx: Ctx, unitId: string, defenseId: string): void {
   if (!list) return;
   const i = list.indexOf(defenseId);
   if (i >= 0) list.splice(i, 1);
+}
+
+/** 隨機一個還活著的敵對單位 */
+export function randomFoe(ctx: Ctx, unitId: string): string | null {
+  const s = ctx.s;
+  const side = def(s, unitId).side;
+  const foes = s.order.filter((id) => def(s, id).side !== side && !unit(s, id).dead);
+  if (foes.length === 0) return null;
+  if (foes.length === 1) return foes[0]!;
+  return foes[ctx.roller.int(0, foes.length - 1, `${name(s, unitId)} 隨機目標`)]!;
+}
+
+function pickTableEntry(ctx: Ctx, use: SkillUse, slot: CoinSlot, targetId: string): CoinTableEntry | undefined {
+  const table = slot.coin.table ?? [];
+  const scope = { self: use.unit, target: targetId, use, coin: slot };
+  const weights = table.map((e) => Math.max(0, value(ctx, e.weight, scope)));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) return undefined;
+  const r = (ctx.roller.int(0, 9999, `${name(ctx.s, use.unit)} 第 ${slot.index + 1} 枚硬幣隨機效果`) / 10000) * total;
+  let acc = 0;
+  for (let i = 0; i < table.length; i++) {
+    acc += weights[i]!;
+    if (r < acc) {
+      ctx.events.push({ kind: 'note', text: `${name(ctx.s, use.unit)} 第 ${slot.index + 1} 枚硬幣抽到「${table[i]!.name ?? i + 1}」` });
+      return table[i];
+    }
+  }
+  return table[table.length - 1];
 }

@@ -174,10 +174,10 @@ describe('#11 被動積木', () => {
     expect(s1.units.b!.thresholds).toEqual([25]);
   });
 
-  it('回合流程效果先記下來給之後的回合流程處理', () => {
+  it('回合流程效果：設定速度', () => {
     const b = world([ally('a', { passives: [{ on: 'turnStart', do: [{ setSpeed: 9 }] }] }), dummy('b')], skills);
-    const { events } = last(run(b, T));
-    expect(events.some((e) => e.kind === 'flow')).toBe(true);
+    const { state } = last(run(b, T));
+    expect(state.turnState.slots.find((x) => x.unit === 'a')!.speed).toBe(9);
   });
 
   it('被動連鎖不會無限循環', () => {

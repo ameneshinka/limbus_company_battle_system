@@ -8,8 +8,9 @@ import { Roller, type RollRecord } from './rng';
 import type { BattleState, Ctx } from './state';
 import { canAct, def, defense, makeCtx, skill, unit } from './state';
 import { beginUse, resolveAttack, resolveClash, useSkill } from './combat';
-import { addStatus, expireTurnStatuses, fireAll, releasePending, type FlowRequest } from './passives';
-import { decksTurnStart, enhance, patternTurnEnd, patternTurnStart, pickCard, requestPattern } from './deck';
+import { addStatus, expireTurnStatuses, fireAll, releasePending } from './passives';
+import { decksTurnStart, enhance, patternTurnEnd, patternTurnStart, pickCard } from './deck';
+import { applyPendingSets, buildSlots, processRequests, resolveTurn, setPlan, setSlotSpeed, type Plan } from './turn';
 import { applyDamage, staggerTurnEnd } from './damage';
 import { addSp, sanityTurnEnd, sanityTurnStart } from './sanity';
 
@@ -28,6 +29,9 @@ export type Action =
   | { type: 'kpSet'; unit: string; field: 'hp' | 'sp' | 'shield' | 'staggerLevel' | 'dead'; value: number | boolean }
   | { type: 'addStatus'; unit: string; status: string; potency: number; count: number }
   | { type: 'pickCard'; unit: string; skill: string }
+  | { type: 'plan'; slot: string; plan: Plan }
+  | { type: 'setSpeed'; slot: string; speed: number }
+  | { type: 'resolveTurn' }
   | { type: 'enhance'; unit: string; skill: string; replaces?: string; mode?: 'replace' | 'add'; count?: number }
   | { type: 'note'; text: string };
 
@@ -60,7 +64,7 @@ export function step(state: BattleState, entry: LogEntry): StepResult {
   const roller = new Roller(s.rng, entry.overrides ?? {});
   const ctx: Ctx = makeCtx(s, roller);
   apply(ctx, entry.action);
-  handleRequests(ctx);
+  processRequests(ctx);
   s.rng = roller.rngState;
   checkResult(ctx);
   return { state: s, events: ctx.events, rolls: roller.records };
@@ -71,6 +75,10 @@ function apply(ctx: Ctx, a: Action): void {
   switch (a.type) {
     case 'turnStart': {
       s.turn += 1;
+      s.turnState.phase = 'between';
+      s.turnState.slots = [];
+      s.turnState.speedFixed = {};
+      s.turnState.ended = false;
       ctx.events.push({ kind: 'turnStart', turn: s.turn });
       s.armedDefenses = {};
       for (const id of s.order) {
@@ -87,14 +95,19 @@ function apply(ctx: Ctx, a: Action): void {
         const u = unit(s, id);
         if (u.panicked) u.actionsCancelled = true;
       }
+      applyPendingSets(ctx);
       patternTurnStart(ctx);
       decksTurnStart(ctx);
       releasePending(ctx);
       fireAll(ctx, 'turnStart');
+      processRequests(ctx);
+      // 行動格成長、每格擲速度
+      buildSlots(ctx);
       return;
     }
     case 'turnEnd': {
       ctx.events.push({ kind: 'turnEnd', turn: s.turn });
+      s.turnState.phase = 'between';
       fireAll(ctx, 'turnEnd');
       expireTurnStatuses(ctx);
       patternTurnEnd(ctx);
@@ -147,6 +160,15 @@ function apply(ctx: Ctx, a: Action): void {
       addStatus(ctx, a.unit, a.status, a.potency, a.count);
       return;
     }
+    case 'plan':
+      setPlan(ctx, a.slot, a.plan);
+      return;
+    case 'setSpeed':
+      setSlotSpeed(ctx, a.slot, a.speed);
+      return;
+    case 'resolveTurn':
+      resolveTurn(ctx);
+      return;
     case 'pickCard':
       pickCard(ctx, a.unit, a.skill);
       return;
@@ -155,22 +177,6 @@ function apply(ctx: Ctx, a: Action): void {
       return;
     case 'note':
       return note(ctx, a.text);
-  }
-}
-
-/** 被動要求的回合流程效果；還沒有回合流程接手的，先記下來給 KP 看 */
-function handleRequests(ctx: Ctx): void {
-  let guard = 0;
-  while (ctx.requests.length > 0 && guard++ < 100) {
-    const r = ctx.requests.shift() as FlowRequest;
-    const e = r.effect;
-    if ('enhance' in e) {
-      enhance(ctx, r.unit, e.enhance, { ...(e.replaces ? { replaces: e.replaces } : {}), ...(e.mode ? { mode: e.mode } : {}), ...(e.count ? { count: e.count } : {}) });
-    } else if ('pattern' in e) {
-      requestPattern(ctx, r.unit, e.pattern);
-    } else {
-      ctx.events.push({ kind: 'flow', unit: r.unit, effect: JSON.stringify(e) });
-    }
   }
 }
 
