@@ -10,7 +10,7 @@ import { canAct, def, defense, makeCtx, skill, unit } from './state';
 import { beginUse, resolveAttack, resolveClash, useSkill } from './combat';
 import { addStatus, expireTurnStatuses, fireAll, releasePending, setCounter } from './passives';
 import { decksTurnStart, enhance, patternTurnEnd, patternTurnStart, pickCard } from './deck';
-import { applyPendingSets, buildSlots, processRequests, resolveTurn, setPlan, setSlotSpeed, type Plan } from './turn';
+import { applyPendingSets, buildSlots, hitExtras, planExtras, processRequests, resolveTurn, setPlan, setSlotSpeed, type Plan } from './turn';
 import { applyDamage, staggerTurnEnd } from './damage';
 import { addSp, sanityTurnEnd, sanityTurnStart } from './sanity';
 
@@ -132,7 +132,9 @@ function apply(ctx: Ctx, a: Action): void {
       if (!canAct(unit(s, a.attacker))) return note(ctx, '攻擊者這回合不能行動，攻擊取消');
       const k = useSkill(ctx, a.attacker, skill(s, a.skill));
       beginUse(ctx, k, a.target);
+      const extras = planExtras(ctx, null, k, a.target);
       resolveAttack(ctx, k, a.target, 0, { allowDefense: true });
+      hitExtras(ctx, k, extras);
       return;
     }
     case 'armDefense': {

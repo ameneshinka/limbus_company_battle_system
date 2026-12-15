@@ -109,3 +109,16 @@ describe('移除失衡閾值（效果 removeThreshold）與全部硬幣不可碎
     expect(broken.every((e) => e.unbreakable)).toBe(true);
   });
 });
+
+describe('追加使用的技能也照攻擊容量打多個目標', () => {
+  it('回合結束追加使用容量 3 的技能：打到 3 個人', () => {
+    const aoe = skill('aoe3', 5, [1], { attackWeight: 3, traits: { undefendable: true } });
+    const b = run(
+      w([ally('a', 1), ally('b', 1), ally('c', 1), foe('e', 9, { passives: [{ on: 'turnEnd', do: [{ useSkill: 'aoe3', target: { pick: 'random', from: 'enemies' } }] }] })], [aoe]),
+      T,
+      [{ type: 'turnEnd' }, ones()],
+    );
+    const targets = new Set(hitEvents(b).map((e) => e.target));
+    expect(targets.size).toBe(3);
+  });
+});

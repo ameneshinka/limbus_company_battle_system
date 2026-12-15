@@ -289,13 +289,12 @@ function skillPlan(sl: Slot): Extract<Plan, { kind: 'skill' }> {
   return sl.plan as Extract<Plan, { kind: 'skill' }>;
 }
 
-/** 攻擊容量（攻擊權重）：同一個技能另外打的目標，最多 n 個 */
-function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string, n: number): string[] {
+/** 攻擊容量（攻擊權重）：同一個技能另外打的目標，最多 n 個；先用 PL 指定的，不夠再照座位補同陣營的 */
+function extraTargets(ctx: Ctx, attacker: string, mainTarget: string, n: number, preferred: string[] = []): string[] {
   const s = ctx.s;
-  const p = skillPlan(sl);
   if (n <= 0) return [];
-  const ok = (u: string) => !unit(s, u).dead && canTarget(s, sl.unit, u);
-  const chosen = (p.extraTargets ?? []).map((id) => slotOf(s, id).unit).filter((u) => u !== mainTarget && ok(u));
+  const ok = (u: string) => !unit(s, u).dead && canTarget(s, attacker, u);
+  const chosen = preferred.filter((u) => u !== mainTarget && ok(u));
   const side = def(s, mainTarget).side;
   for (const id of s.order) {
     if (chosen.length >= n) break;
@@ -305,8 +304,9 @@ function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string, n: number): string
 }
 
 /** 使用技能時的效果跑完後，決定這次要另外打誰，並記下實際目標數 */
-function planExtras(ctx: Ctx, sl: Slot, use: SkillUse, mainTarget: string): string[] {
-  const extras = extraTargets(ctx, sl, mainTarget, use.weight - 1);
+export function planExtras(ctx: Ctx, sl: Slot | null, use: SkillUse, mainTarget: string): string[] {
+  const preferred = sl ? (skillPlan(sl).extraTargets ?? []).map((id) => slotOf(ctx.s, id).unit) : [];
+  const extras = extraTargets(ctx, use.unit, mainTarget, use.weight - 1, preferred);
   use.targetCount = 1 + extras.length;
   return extras;
 }
@@ -322,13 +322,13 @@ function oneSided(ctx: Ctx, sl: Slot): void {
   beginUse(ctx, use, tgt);
   const extras = planExtras(ctx, sl, use, tgt);
   resolveAttack(ctx, use, tgt, 0, { allowDefense: true });
-  hitExtras(ctx, sl, use, extras);
+  hitExtras(ctx, use, extras);
 }
 
-function hitExtras(ctx: Ctx, sl: Slot, main: SkillUse, extras: string[]): void {
+export function hitExtras(ctx: Ctx, main: SkillUse, extras: string[]): void {
   const s = ctx.s;
   for (const x of extras) {
-    if (!canAct(unit(s, sl.unit))) return;
+    if (!canAct(unit(s, main.unit))) return;
     if (unit(s, x).dead) continue;
     resolveAttack(ctx, cloneUse(main), x, 0, { allowDefense: true });
   }
@@ -368,7 +368,7 @@ function clash(ctx: Ctx, aId: string, bId: string): void {
   const extrasB = planExtras(ctx, b, kb, ka.unit);
   const r = resolveClash(ctx, ka, kb);
   const winSlot = r.winner === ka ? a : b;
-  if (!unit(s, winSlot.unit).dead) hitExtras(ctx, winSlot, r.winner, r.winner === ka ? extrasA : extrasB);
+  if (!unit(s, winSlot.unit).dead) hitExtras(ctx, r.winner, r.winner === ka ? extrasA : extrasB);
 }
 
 /** KP 按「結算」：防禦技能啟動，然後依速度由快到慢處理每組拚點或單方面攻擊 */
@@ -441,7 +441,12 @@ export function processRequests(ctx: Ctx): void {
       const use: SkillUse = useSkill(ctx, r.unit, skill(s, e.useSkill));
       ctx.events.push({ kind: 'note', text: `${name(s, r.unit)} 立刻使用「${use.skillName}」` });
       beginUse(ctx, use, tgt);
+      const extras = planExtras(ctx, null, use, tgt);
       resolveAttack(ctx, use, tgt, 0, { allowDefense: true, allowCounter: false });
+      for (const x of extras) {
+        if (u.dead) break;
+        if (!unit(s, x).dead) resolveAttack(ctx, cloneUse(use), x, 0, { allowDefense: true, allowCounter: false });
+      }
     }
   }
 }
