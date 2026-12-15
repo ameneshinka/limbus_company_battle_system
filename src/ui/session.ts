@@ -13,6 +13,8 @@ export class Session {
   /** states[i]＝做完前 i 個動作後的狀態；states[0]＝初始 */
   states: BattleState[] = [];
   steps: StepView[] = [];
+  /** 每次戰鬥有變化（做動作、回上一步、改骰子）就通知，線上房間用來同步 */
+  listeners = new Set<() => void>();
 
   constructor(battle: Battle) {
     this.battle = battle;
@@ -78,6 +80,7 @@ export class Session {
   }
 
   save(): void {
+    for (const f of this.listeners) f();
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.battle));
     } catch {

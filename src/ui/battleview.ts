@@ -1,14 +1,9 @@
 // KP 戰鬥畫面（issue #17）
 import {
-  canTarget,
   def,
   matchClashes,
-  patternSkills,
-  revealed,
   suggestedCocHpLoss,
   thresholdHp,
-  usesPattern,
-  baseSkills,
   type Action,
   type BattleState,
   type Plan,
@@ -17,8 +12,10 @@ import {
 } from '../engine';
 import { autoAllies, autoTurn, declareEnemies } from './actions';
 import { download, h } from './dom';
-import { describeAction, describeEvent, skillName, slotName, statusName, unitName } from './format';
+import { describeAction, describeEvent, slotName, statusName, unitName } from './format';
 import type { Session } from './session';
+import { skillDetail, slotOptions } from './options';
+import { leaveRoom, onlinePanel } from './online';
 
 interface ViewState {
   error: string;
@@ -65,13 +62,14 @@ export function renderBattle(root: HTMLElement, ses: Session, leave: () => void)
     { class: 'row' },
     h('button', { disabled: !ses.canUndo(), onclick: () => { ses.undo(); vs.error = ''; rerender(); } }, '回上一步'),
     h('button', { onclick: () => download(`戰鬥紀錄-第${s.turn}回合.json`, JSON.stringify(ses.battle)) }, '匯出紀錄'),
-    h('button', { onclick: () => { if (confirm('回到開戰設定？這場戰鬥會保留在「上次的戰鬥」裡。')) leave(); } }, '回開戰設定'),
+    h('button', { onclick: () => { if (confirm('回到開戰設定？這場戰鬥會保留在「上次的戰鬥」裡；線上房間會停止同步。')) { leaveRoom(); leave(); } } }, '回開戰設定'),
   );
 
   root.replaceChildren(
     h('header', { class: 'top' }, h('h1', {}, `第 ${s.turn} 回合`), h('span', { class: 'badge' }, phaseLabel)),
     h('div', { class: 'row actions' }, main),
     tools,
+    onlinePanel(ses, rerender),
     vs.error ? h('div', { class: 'error' }, vs.error) : document.createTextNode(''),
     s.result !== 'ongoing' ? postBattle(ses) : document.createTextNode(''),
     h('div', { class: 'sides' }, sideBlock(s, 'ally', '調查員'), sideBlock(s, 'enemy', '敵方')),
@@ -186,28 +184,16 @@ function planning(s: BattleState, act: (a: Action) => void) {
 
 function slotRow(s: BattleState, sl: Slot, act: (a: Action) => void) {
   const d = def(s, sl.unit);
-  const u = s.units[sl.unit]!;
   const plan = sl.plan;
-  const cantAct = u.dead || u.actionsCancelled;
-  // 可選的技能
-  let options: { id: string; label: string }[] = [];
-  if (sl.fixedSkill) options = [{ id: sl.fixedSkill, label: `${skillName(s, sl.fixedSkill)}（專用格）` }];
-  else if (usesPattern(s, sl.unit) || !s.decks[sl.unit]) {
-    const idx = s.turnState.slots.filter((x) => x.unit === sl.unit).findIndex((x) => x.id === sl.id);
-    const suggested = usesPattern(s, sl.unit) ? patternSkills(s, sl.unit)[idx] : undefined;
-    const all = new Set([...(suggested ? [suggested] : []), ...baseSkills(s, sl.unit)]);
-    options = [...all].filter((id) => s.skills[id]).map((id) => ({ id, label: `${skillName(s, id)}${id === suggested ? ' ★輪替' : ''}` }));
-  } else {
-    const cards = [...revealed(s, sl.unit)];
-    if (sl.card && !cards.includes(sl.card)) cards.unshift(sl.card);
-    options = [...new Set(cards)].map((id) => ({ id, label: `${skillName(s, id)}（亮出的牌）` }));
-  }
+  const o = slotOptions(s, sl.id);
+  const cantAct = !!o.off;
+  const options = o.skills;
   const curSkill = plan?.kind === 'skill' ? plan.skill : plan?.kind === 'defense' ? `def:${plan.defense}` : plan?.kind === 'pass' ? 'pass' : '';
   const curTarget = plan?.kind === 'skill' ? plan.target : '';
-  const foes = s.turnState.slots.filter((x) => def(s, x.unit).side !== d.side && !s.units[x.unit]!.dead && canTarget(s, sl.unit, x.unit));
+  const foes = o.targets;
 
   let chosen = curSkill;
-  let target = curTarget || foes.find((f) => f.plan?.kind === 'skill' && f.plan.target === sl.id)?.id || foes[0]?.id || '';
+  let target = curTarget || foes.find((f) => { const fp = s.turnState.slots.find((x) => x.id === f.id)?.plan; return fp?.kind === 'skill' && fp.target === sl.id; })?.id || foes[0]?.id || '';
   const commit = () => {
     if (!chosen) return;
     let p: Plan;
@@ -219,13 +205,12 @@ function slotRow(s: BattleState, sl: Slot, act: (a: Action) => void) {
     }
     act({ type: 'plan', slot: sl.id, plan: p });
   };
-  const sk = plan?.kind === 'skill' ? s.skills[plan.skill] : undefined;
   return h(
     'div',
     { class: `slot ${d.side} ${plan ? 'planned' : ''} ${cantAct ? 'off' : ''}` },
     h('div', { class: 'slot-head' }, h('strong', {}, slotName(s, sl.id)), h('label', { class: 'speed' }, '速度', h('input', { type: 'number', class: 'short', value: sl.speed, onchange: (e: Event) => act({ type: 'setSpeed', slot: sl.id, speed: Number((e.target as HTMLInputElement).value) }) }))),
     cantAct
-      ? h('div', { class: 'sub' }, u.dead ? '倒下了' : '這回合不能行動')
+      ? h('div', { class: 'sub' }, o.off)
       : h(
           'div',
           { class: 'row' },
@@ -233,17 +218,17 @@ function slotRow(s: BattleState, sl: Slot, act: (a: Action) => void) {
             'select',
             { onchange: (e: Event) => { chosen = (e.target as HTMLSelectElement).value; commit(); } },
             h('option', { value: '', selected: !curSkill }, '— 選技能 —'),
-            options.map((o) => h('option', { value: o.id, selected: o.id === curSkill }, o.label)),
-            d.defenses.map((id) => h('option', { value: `def:${id}`, selected: curSkill === `def:${id}` }, `防禦：${skillName(s, id)}`)),
+            options.map((x) => h('option', { value: x.id, selected: x.id === curSkill }, x.label)),
+            o.defenses.map((x) => h('option', { value: `def:${x.id}`, selected: curSkill === `def:${x.id}` }, `防禦：${x.label}`)),
             h('option', { value: 'pass', selected: curSkill === 'pass' }, '不行動'),
           ),
           h(
             'select',
             { onchange: (e: Event) => { target = (e.target as HTMLSelectElement).value; commit(); } },
-            foes.map((f) => h('option', { value: f.id, selected: f.id === target }, `→ ${slotName(s, f.id)}（速度 ${f.speed}）`)),
+            foes.map((f) => h('option', { value: f.id, selected: f.id === target }, `→ ${f.label}`)),
           ),
         ),
-    sk ? h('div', { class: 'sub small-text' }, `威力 ${sk.basePower}＋${sk.coins.map((c) => c.power).join('／')}${sk.attackWeight && sk.attackWeight > 1 ? `　打 ${sk.attackWeight} 人` : ''}${sk.description ? `　${sk.description}` : ''}`) : null,
+    plan?.kind === 'skill' ? h('div', { class: 'sub small-text' }, skillDetail(s, plan.skill)) : null,
   );
 }
 
