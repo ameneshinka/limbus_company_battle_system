@@ -25,6 +25,10 @@ export interface HookScope {
   clashCount?: number;
   power?: number;
   damage?: number;
+  /** 這一擊是暴擊（命中前就已經決定） */
+  crit?: boolean;
+  /** 這一擊來自不可碎的硬幣 */
+  hitUnbreakable?: boolean;
   /** 這一擊的額外修正（damageMult、shieldDamageMult 加在這裡） */
   hit?: { mult: number; shieldMult: number };
   /** 狀態相關觸發：哪個狀態 */
@@ -335,6 +339,10 @@ function lookupFor(ctx: Ctx, scope: HookScope, binding: Binding) {
     if (n === 'damage') return scope.damage ?? 0;
     if (n === 'heads') return scope.heads ? 1 : 0;
     if (n === 'coinIndex') return scope.coin ? scope.coin.index + 1 : 0;
+    if (n === 'crit') return scope.crit ? 1 : 0;
+    if (n === 'unbreakable') return scope.hitUnbreakable ? 1 : 0;
+    if (n === 'attackWeight') return (scope.use ?? scope.oppUse)?.weight ?? 0;
+    if (n === 'targets') return (scope.use ?? scope.oppUse)?.targetCount ?? 0;
     const parts = n.split('.');
     if (parts[0] === 'self') return unitStat(ctx, scope.self, parts.slice(1));
     if (parts[0] === 'target') return unitStat(ctx, scope.target, parts.slice(1));
@@ -470,7 +478,30 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
   } else if ('coinPower' in e) {
     if (scope.coinExtra) scope.coinExtra.power += v(e.coinPower);
   } else if ('unbreakable' in e) {
+    // 擲幣、命中這類一枚一枚的時機：這一枚；使用技能時這類整個技能的時機：全部硬幣
     if (scope.coin) scope.coin.unbreakable = true;
+    else if (scope.use) for (const c of scope.use.coins) c.unbreakable = true;
+  } else if ('extraCoin' in e) {
+    const use = scope.use;
+    const n = Math.floor(v(e.extraCoin));
+    if (use && n > 0) {
+      const from = (e.copy ?? 1) - 1;
+      const src = use.coins.find((c) => c.index === from && !c.copy);
+      if (src) {
+        const before = (e.before ?? from + 2) - 1;
+        let at = use.coins.findIndex((c) => c.index === before && !c.copy);
+        if (at < 0) at = use.coins.length;
+        const copies = Array.from({ length: n }, () => ({ coin: src.coin, index: src.index, status: 'active' as const, copy: true, ...(src.unbreakable ? { unbreakable: true } : {}) }));
+        use.coins.splice(at, 0, ...copies);
+        ctx.events.push({ kind: 'note', text: `${name(s, use.unit)}「${use.skillName}」追加 ${n} 枚第 ${from + 1} 枚硬幣` });
+      }
+    }
+  } else if ('attackWeight' in e) {
+    if (scope.use) {
+      const n = Math.trunc(v(e.attackWeight));
+      scope.use.weight = Math.max(1, scope.use.weight + n);
+      if (n !== 0) ctx.events.push({ kind: 'note', text: `${name(s, scope.use.unit)}「${scope.use.skillName}」攻擊容量 ${n > 0 ? '+' : ''}${n}（現在 ${scope.use.weight}）` });
+    }
   } else if ('fixedDamage' in e) {
     const amount = Math.floor(v(e.fixedDamage));
     for (const id of to(e.to)) dealFixed(ctx, id, amount, scope, e.canStagger);
@@ -503,6 +534,15 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
       u.thresholds = u.thresholds.map((t) => Math.min(99, Math.max(0, t + amount)));
       ctx.events.push({ kind: 'note', text: `${name(s, id)} 的失衡閾值 ${amount >= 0 ? '+' : ''}${amount}%` });
       if (amount > 0 && u.thresholds.some((t) => u.hp <= thresholdHp(def(s, id).maxHp, t))) checkStagger(ctx, id);
+    }
+  } else if ('removeThreshold' in e) {
+    const n = Math.floor(v(e.removeThreshold));
+    for (const id of to(e.to)) {
+      const u = unit(s, id);
+      if (n <= 0 || u.thresholds.length === 0) continue;
+      const gone = u.thresholds.slice(0, n);
+      u.thresholds = u.thresholds.slice(n);
+      ctx.events.push({ kind: 'note', text: `${name(s, id)} 的失衡閾值 ${gone.map((t) => `${t}%`).join('、')} 被移除` });
     }
   } else if ('cancelStagger' in e) {
     if (scope.staggerCancel) scope.staggerCancel.cancel = true;

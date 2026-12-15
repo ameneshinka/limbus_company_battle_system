@@ -17,6 +17,8 @@ export interface CoinSlot {
   status: CoinStatus;
   /** 效果讓這枚硬幣這次變成不可碎 */
   unbreakable?: boolean;
+  /** 效果追加的複製硬幣 */
+  copy?: boolean;
 }
 
 /** 一次「使用技能」：誰、用哪個技能、硬幣現在的狀況 */
@@ -32,6 +34,10 @@ export interface SkillUse {
   defenseSkill?: boolean;
   /** 被動或技能效果給的額外威力（只對這次使用有效） */
   extra: Record<PowerKind, number>;
+  /** 這次的攻擊容量（攻擊權重；效果可以加減） */
+  weight: number;
+  /** 這次實際要打幾個目標 */
+  targetCount: number;
 }
 
 export function useSkill(ctx: Ctx, unitId: string, sk: AttackSkill | DefenseSkill): SkillUse {
@@ -45,6 +51,17 @@ export function useSkill(ctx: Ctx, unitId: string, sk: AttackSkill | DefenseSkil
     traits: 'traits' in sk && sk.traits ? sk.traits : {},
     ...('kind' in sk ? { defenseSkill: true } : {}),
     extra: { base: 0, coin: 0, clash: 0, final: 0 },
+    weight: Math.max(1, ('attackWeight' in sk ? sk.attackWeight : undefined) ?? 1),
+    targetCount: 1,
+  };
+}
+
+/** 同一次使用打額外目標：沿用這次的威力加成、追加硬幣與不可碎，拚點碎掉的硬幣不出手 */
+export function cloneUse(use: SkillUse): SkillUse {
+  return {
+    ...use,
+    coins: use.coins.filter((c) => c.status !== 'broken').map((c) => ({ ...c, status: 'active' as CoinStatus })),
+    extra: { ...use.extra },
   };
 }
 
@@ -249,7 +266,8 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
     let crit = false;
     if (atkMods.critChance > 0) crit = ctx.roller.chance(Math.min(1, atkMods.critChance), `${name(s, use.unit)} 暴擊判定`);
     const hit = { mult: 0, shieldMult: 0 };
-    const hitScope = { self: use.unit, target: tid, use, coin: slot, heads, power, clashCount, hit };
+    const hitUnbreakable = !!(slot.coin.unbreakable || slot.unbreakable);
+    const hitScope = { self: use.unit, target: tid, use, coin: slot, heads, power, clashCount, hit, crit, hitUnbreakable };
     fire(ctx, 'beforeHit', hitScope);
     fire(ctx, 'beforeHitTaken', { ...hitScope, self: tid, target: use.unit, use: undefined, oppUse: use, coin: undefined });
     if (atk.dead || tg.dead) continue;
@@ -275,7 +293,7 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
     const at = ctx.events.length;
     const r = applyDamage(ctx, tid, damage, { source: use.unit, canStagger: true, shieldMult: hit.shieldMult });
     ctx.events.splice(at, 0, { kind: 'hit', attacker: use.unit, target: tid, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
-    const after = { self: use.unit, target: tid, use, coin: slot, heads, power, damage, clashCount };
+    const after = { self: use.unit, target: tid, use, coin: slot, heads, power, damage, clashCount, crit, hitUnbreakable };
     if (crit) fire(ctx, 'crit', after);
     fire(ctx, 'hit', after);
     fire(ctx, 'hitTaken', { ...after, self: tid, target: use.unit, use: undefined, oppUse: use, coin: undefined });

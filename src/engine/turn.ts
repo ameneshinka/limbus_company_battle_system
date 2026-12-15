@@ -6,7 +6,7 @@
 import type { Ctx, BattleState } from './state';
 import { BASE_SET } from './deck';
 import { canAct, def, defense, name, skill, unit } from './state';
-import { beginUse, randomFoe, resolveAttack, resolveClash, useSkill, type SkillUse } from './combat';
+import { beginUse, cloneUse, randomFoe, resolveAttack, resolveClash, useSkill, type SkillUse } from './combat';
 import { canTarget, fire, resolveTargets, setResource, type FlowRequest } from './passives';
 import { enhance, pickCard, rebuildDeck, requestPattern, usesPattern } from './deck';
 
@@ -203,13 +203,15 @@ export type Exchange =
 export function matchClashes(s: BattleState): Exchange[] {
   const slots = s.turnState.slots.filter((x) => x.plan?.kind === 'skill');
   const target = (x: Slot) => (x.plan as Extract<Plan, { kind: 'skill' }>).target;
+  // 「無法拚點」的技能不會被配對，雙方各自單方面攻擊
+  const clashable = (x: Slot) => !skill(s, (x.plan as Extract<Plan, { kind: 'skill' }>).skill).traits?.unclashable;
   const paired = new Set<string>();
   const out: Exchange[] = [];
   // 1. 互相瞄準
   for (const x of slots) {
-    if (paired.has(x.id)) continue;
+    if (paired.has(x.id) || !clashable(x)) continue;
     const y = slots.find((z) => z.id === target(x));
-    if (y && !paired.has(y.id) && target(y) === x.id) {
+    if (y && !paired.has(y.id) && clashable(y) && target(y) === x.id) {
       paired.add(x.id);
       paired.add(y.id);
       out.push({ kind: 'clash', a: x.id, b: y.id, speed: Math.max(x.speed, y.speed) });
@@ -218,10 +220,11 @@ export function matchClashes(s: BattleState): Exchange[] {
   // 2. 攔截：瞄準 y、但 y 打的是別人。PL 要速度比 y 快；技能無視速度則雙方都可以。搶同一格時最快者得
   const ordered = [...slots].sort((p, q) => q.speed - p.speed || tieOrder(s, p, q));
   for (const y of slots) {
-    if (paired.has(y.id)) continue;
+    if (paired.has(y.id) || !clashable(y)) continue;
     const contender = ordered.find(
       (x) =>
         !paired.has(x.id) &&
+        clashable(x) &&
         x.id !== y.id &&
         target(x) === y.id &&
         // PL 比較快可以攔截；有「無視速度」特性的技能，雙方都能強行拚點
@@ -286,11 +289,10 @@ function skillPlan(sl: Slot): Extract<Plan, { kind: 'skill' }> {
   return sl.plan as Extract<Plan, { kind: 'skill' }>;
 }
 
-/** 攻擊權重：同一個技能另外打的目標 */
-function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string): string[] {
+/** 攻擊容量（攻擊權重）：同一個技能另外打的目標，最多 n 個 */
+function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string, n: number): string[] {
   const s = ctx.s;
   const p = skillPlan(sl);
-  const n = Math.max(1, skill(s, p.skill).attackWeight ?? 1) - 1;
   if (n <= 0) return [];
   const ok = (u: string) => !unit(s, u).dead && canTarget(s, sl.unit, u);
   const chosen = (p.extraTargets ?? []).map((id) => slotOf(s, id).unit).filter((u) => u !== mainTarget && ok(u));
@@ -302,6 +304,13 @@ function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string): string[] {
   return [...new Set(chosen)].slice(0, n);
 }
 
+/** 使用技能時的效果跑完後，決定這次要另外打誰，並記下實際目標數 */
+function planExtras(ctx: Ctx, sl: Slot, use: SkillUse, mainTarget: string): string[] {
+  const extras = extraTargets(ctx, sl, mainTarget, use.weight - 1);
+  use.targetCount = 1 + extras.length;
+  return extras;
+}
+
 function oneSided(ctx: Ctx, sl: Slot): void {
   const s = ctx.s;
   if (!canAct(unit(s, sl.unit))) return;
@@ -311,16 +320,17 @@ function oneSided(ctx: Ctx, sl: Slot): void {
   if (!payCost(ctx, sl.unit, p.skill)) return;
   const use = useSkill(ctx, sl.unit, skill(s, p.skill));
   beginUse(ctx, use, tgt);
+  const extras = planExtras(ctx, sl, use, tgt);
   resolveAttack(ctx, use, tgt, 0, { allowDefense: true });
-  hitExtras(ctx, sl, tgt);
+  hitExtras(ctx, sl, use, extras);
 }
 
-function hitExtras(ctx: Ctx, sl: Slot, mainTarget: string): void {
+function hitExtras(ctx: Ctx, sl: Slot, main: SkillUse, extras: string[]): void {
   const s = ctx.s;
-  for (const x of extraTargets(ctx, sl, mainTarget)) {
+  for (const x of extras) {
     if (!canAct(unit(s, sl.unit))) return;
-    const use = useSkill(ctx, sl.unit, skill(s, skillPlan(sl).skill));
-    resolveAttack(ctx, use, x, 0, { allowDefense: true });
+    if (unit(s, x).dead) continue;
+    resolveAttack(ctx, cloneUse(main), x, 0, { allowDefense: true });
   }
 }
 
@@ -354,10 +364,11 @@ function clash(ctx: Ctx, aId: string, bId: string): void {
   const kb = useSkill(ctx, b.unit, skill(s, skillPlan(b).skill));
   beginUse(ctx, ka, kb.unit, kb);
   beginUse(ctx, kb, ka.unit, ka);
+  const extrasA = planExtras(ctx, a, ka, kb.unit);
+  const extrasB = planExtras(ctx, b, kb, ka.unit);
   const r = resolveClash(ctx, ka, kb);
   const winSlot = r.winner === ka ? a : b;
-  const loseUnit = r.winner === ka ? b.unit : a.unit;
-  if (!unit(s, winSlot.unit).dead) hitExtras(ctx, winSlot, loseUnit);
+  if (!unit(s, winSlot.unit).dead) hitExtras(ctx, winSlot, r.winner, r.winner === ka ? extrasA : extrasB);
 }
 
 /** KP 按「結算」：防禦技能啟動，然後依速度由快到慢處理每組拚點或單方面攻擊 */

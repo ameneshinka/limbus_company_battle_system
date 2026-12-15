@@ -10,7 +10,7 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !
 const POOLS = ['allies', 'alliesExceptSelf', 'enemies', 'all'];
 const SIMPLE_SELECTORS = ['self', 'target', ...POOLS];
 const PICKS = ['random', 'lowestHp', 'highestHp', 'lowestHpPct', 'highestHpPct'];
-const EXPR_FIELDS = ['potency', 'count', 'power', 'coinPower', 'fixedDamage', 'heal', 'shield', 'damageMult', 'shieldDamageMult', 'sp', 'raiseThreshold', 'add', 'set', 'max', 'setSpeed'];
+const EXPR_FIELDS = ['potency', 'count', 'power', 'coinPower', 'fixedDamage', 'heal', 'shield', 'damageMult', 'shieldDamageMult', 'sp', 'raiseThreshold', 'removeThreshold', 'extraCoin', 'attackWeight', 'add', 'set', 'max', 'setSpeed'];
 const STATUS_FIELDS = ['status', 'setStatus', 'removeStatus', 'triggerStatus'];
 
 export interface BlockCheckEnv {
@@ -77,6 +77,10 @@ function checkEffect(e: unknown, path: string, err: Err, env: BlockCheckEnv) {
   }
   for (const f of EXPR_FIELDS) if (f in e && e[f] !== undefined) checkExprAt(e[f], `${path}.${f}`, err);
   if (kind === 'power' && !['base', 'coin', 'clash', 'final'].includes(String(e.kind))) err(`${path}.kind`, '威力種類要是 base、coin、clash、final 其中一種');
+  if (kind === 'extraCoin') {
+    for (const k of ['copy', 'before'])
+      if (e[k] !== undefined && (!Number.isInteger(e[k]) || (e[k] as number) < 1)) err(`${path}.${k}`, '第幾枚硬幣要填 1 以上的整數');
+  }
   if (kind === 'triggerStatus' && e.hook !== undefined && !(String(e.hook) in HOOKS)) err(`${path}.hook`, `沒有叫「${String(e.hook)}」的觸發時機`);
   checkSelector(e.to, `${path}.to`, err, env);
   if (kind === 'useSkill') checkSelector(e.target, `${path}.target`, err, env);

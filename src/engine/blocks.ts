@@ -96,6 +96,10 @@ export type Effect =
   | { power: Expr; kind: PowerKind }
   | { coinPower: Expr }
   | { unbreakable: true }
+  /** 追加硬幣：把第 copy 枚（從 1 算）複製 N 枚，插在第 before 枚前面（不填＝緊接在被複製的那枚後面） */
+  | { extraCoin: Expr; copy?: number; before?: number }
+  /** 這次使用的攻擊容量（攻擊權重）加減 */
+  | { attackWeight: Expr }
   // 傷害
   | { fixedDamage: Expr; to?: Selector; canStagger?: boolean }
   | { heal: Expr; to?: Selector }
@@ -106,6 +110,8 @@ export type Effect =
   | { sp: Expr; to?: Selector }
   // 失衡
   | { raiseThreshold: Expr; to?: Selector }
+  /** 移除最前面（最先會觸發）的 N 個失衡閾值 */
+  | { removeThreshold: Expr; to?: Selector }
   | { cancelStagger: true }
   | { recoverStagger: true; to?: Selector }
   // 計數器與資源
@@ -137,7 +143,7 @@ export interface Block {
 export const FLOW_EFFECTS = ['setSpeed', 'useSkill', 'addSlot', 'endTurn', 'enhance', 'skillSet', 'pattern'] as const;
 
 export function effectKind(e: Effect): string {
-  const keys = Object.keys(e).filter((k) => !['to', 'potency', 'count', 'nextTurn', 'kind', 'keep', 'hook', 'canStagger', 'add', 'set', 'scope', 'max', 'target', 'mode'].includes(k));
+  const keys = Object.keys(e).filter((k) => !['to', 'potency', 'count', 'nextTurn', 'kind', 'keep', 'hook', 'canStagger', 'add', 'set', 'scope', 'max', 'target', 'mode', 'copy', 'before'].includes(k));
   return keys[0] ?? '?';
 }
 
@@ -151,7 +157,9 @@ export const EFFECT_LABELS: Record<string, string> = {
   triggerStatus: '引爆狀態',
   power: '威力加減',
   coinPower: '這枚硬幣威力加減',
-  unbreakable: '這枚硬幣不可碎',
+  unbreakable: '硬幣不可碎',
+  extraCoin: '追加硬幣',
+  attackWeight: '攻擊容量加減',
   fixedDamage: '固定傷害',
   heal: '回血',
   shield: '護盾',
@@ -159,6 +167,7 @@ export const EFFECT_LABELS: Record<string, string> = {
   shieldDamageMult: '這一擊對護盾倍率',
   sp: '理智加減',
   raiseThreshold: '失衡閾值上移',
+  removeThreshold: '移除失衡閾值',
   cancelStagger: '取消失衡',
   recoverStagger: '解除失衡',
   counter: '計數器',

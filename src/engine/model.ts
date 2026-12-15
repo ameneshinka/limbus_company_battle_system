@@ -41,6 +41,8 @@ export interface SkillTraits {
   undefendable?: boolean;
   /** 每枚硬幣隨機換一個敵對目標 */
   randomTargetPerCoin?: boolean;
+  /** 無法拚點：被配對到時雙方都改成單方面攻擊 */
+  unclashable?: boolean;
 }
 
 export interface AttackSkill {
