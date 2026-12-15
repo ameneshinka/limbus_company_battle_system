@@ -281,3 +281,24 @@ describe('#15 轉階段的其他觸發', () => {
     expect(revealed(last(b).state, 'boss')).toContain('fury');
   });
 });
+
+describe('#16 補上的引擎能力', () => {
+  it('只能被施加者打：其他人不能瞄準，施加者倒下後失效', () => {
+    const prey = { id: 'prey', name: '獵物', onlyBySource: true };
+    const units = [ally('a', 5), foe('hunter', 5, { passives: [{ on: 'battleStart', do: [{ status: 'prey', potency: 1, count: 9, to: { unit: 'a' } }] }] }), foe('other', 5)];
+    const base = arena(units, hits('a', 'hunter', 'other')).battle;
+    const b = { ...base, initial: { ...base.initial, statusDefs: { ...base.initial.statusDefs, prey } } };
+    const started = run(b, T);
+    expect(() => last(run(started, P('other#1', 'other.hit', 'a#1'))).state).toThrow('只能被特定的人攻擊');
+    expect(last(run(started, P('hunter#1', 'hunter.hit', 'a#1'))).state.turnState.slots.find((x) => x.id === 'hunter#1')!.plan).toBeTruthy();
+    const killed = run(b, T, { type: 'kpSet', unit: 'hunter', field: 'dead', value: true }, P('other#1', 'other.hit', 'a#1'));
+    expect(last(killed).state.turnState.slots.find((x) => x.id === 'other#1')!.plan).toBeTruthy();
+  });
+
+  it('輪替清單裡可以排防禦技能', () => {
+    const units = [ally('a', 5), foe('e', 5, { slots: 2, defenses: ['dodge'], pattern: 'p', patterns: { p: [['e.hit', 'dodge']] } })];
+    const b = arena(units, hits('a', 'e'), [{ id: 'dodge', name: '閃避', kind: 'evade', basePower: 5, coins: [] }]).battle;
+    const s = last(run(b, T)).state;
+    expect(suggestPlans(s, 'enemy').map((p) => p.plan.kind)).toEqual(['skill', 'defense']);
+  });
+});

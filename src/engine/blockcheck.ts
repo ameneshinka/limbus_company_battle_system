@@ -26,7 +26,7 @@ function checkExprAt(v: unknown, path: string, err: Err) {
 
 function checkCondition(c: unknown, path: string, err: Err, env: BlockCheckEnv) {
   if (typeof c === 'number' || typeof c === 'string') return checkExprAt(c, path, err);
-  if (!isObj(c)) return err(path, '條件要是算式，或 all／any／not／hasStatus／coin／chance／skillTag／damageType 其中一種');
+  if (!isObj(c)) return err(path, '條件要是算式，或 all／any／not／hasStatus／coin／chance／skillTag／damageType／statusIs 其中一種');
   if (Array.isArray(c.all)) return c.all.forEach((x, i) => checkCondition(x, `${path}.all[${i}]`, err, env));
   if (Array.isArray(c.any)) return c.any.forEach((x, i) => checkCondition(x, `${path}.any[${i}]`, err, env));
   if ('not' in c) return checkCondition(c.not, `${path}.not`, err, env);
@@ -40,6 +40,10 @@ function checkCondition(c: unknown, path: string, err: Err, env: BlockCheckEnv) 
     return;
   }
   if ('chance' in c) return checkExprAt(c.chance, `${path}.chance`, err);
+  if ('statusIs' in c) {
+    if (typeof c.statusIs !== 'string' || !env.statusIds.has(c.statusIs)) err(`${path}.statusIs`, `沒有叫「${String(c.statusIs)}」的狀態`);
+    return;
+  }
   if ('skillTag' in c || 'damageType' in c) return;
   err(path, '看不懂這個條件');
 }

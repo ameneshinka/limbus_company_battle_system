@@ -60,7 +60,7 @@ function statusCap(s: BattleState, d: StatusDef): number {
 }
 
 /** 施加（或減少）狀態。新施加時：只給強度就次數 1，只給次數就強度 1 */
-export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number): void {
+export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number, source?: string): void {
   const s = ctx.s;
   const u = unit(s, unitId);
   if (u.dead) return;
@@ -73,11 +73,12 @@ export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: n
     if (potency <= 0 && count <= 0) return;
     const p = Math.min(cap, potency > 0 ? potency : 1);
     const c = d.potencyOnly ? 1 : Math.min(cap, count > 0 ? count : 1);
-    u.statuses[statusId] = { potency: p, count: c };
+    u.statuses[statusId] = { potency: p, count: c, ...(source ? { source } : {}) };
     ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: p, count: c });
     fire(ctx, 'statusApplied', { self: unitId, statusId });
     return;
   }
+  if (source) cur.source = source;
   cur.potency = Math.min(cap, cur.potency + potency);
   if (!d.potencyOnly) cur.count = Math.min(cap, cur.count + count);
   ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: cur.potency, count: cur.count });
@@ -113,9 +114,9 @@ function cleanupStatus(ctx: Ctx, unitId: string, statusId: string): void {
 }
 
 /** 預約下回合發放 */
-export function queueStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number): void {
+export function queueStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number, source?: string): void {
   statusDef(ctx.s, statusId);
-  unit(ctx.s, unitId).pending.push({ status: statusId, potency, count });
+  unit(ctx.s, unitId).pending.push({ status: statusId, potency, count, ...(source ? { source } : {}) });
 }
 
 /** 回合開始：發放預約的狀態 */
@@ -124,7 +125,7 @@ export function releasePending(ctx: Ctx): void {
     const u = unit(ctx.s, id);
     const list = u.pending;
     u.pending = [];
-    for (const p of list) addStatus(ctx, id, p.status, p.potency, p.count);
+    for (const p of list) addStatus(ctx, id, p.status, p.potency, p.count, p.source);
   }
 }
 
@@ -329,6 +330,7 @@ function test(ctx: Ctx, c: Condition, scope: HookScope, binding: Binding): boole
     const sk = ctx.s.skills[use.skillId] ?? ctx.s.defenses[use.skillId];
     return !!sk?.tags?.includes(c.skillTag);
   }
+  if ('statusIs' in c) return scope.statusId === c.statusIs;
   if ('damageType' in c) {
     const use = c.who === 'target' ? scope.oppUse : scope.use;
     return use?.damageType === c.damageType;
@@ -393,8 +395,8 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
     const p = v(e.potency);
     const c = v(e.count);
     for (const id of to(e.to)) {
-      if (e.nextTurn) queueStatus(ctx, id, e.status, p, c);
-      else addStatus(ctx, id, e.status, p, c);
+      if (e.nextTurn) queueStatus(ctx, id, e.status, p, c, scope.self);
+      else addStatus(ctx, id, e.status, p, c, scope.self);
     }
   } else if ('setStatus' in e) {
     const p = e.potency !== undefined ? v(e.potency) : undefined;
@@ -523,4 +525,15 @@ export function dealFixed(ctx: Ctx, targetId: string, amount: number, scope: Hoo
   if (final <= 0) return;
   ctx.events.push({ kind: 'fixedDamage', unit: targetId, amount: final, source });
   applyDamage(ctx, targetId, final, { source: sd ? null : scope.self === targetId ? null : scope.self, canStagger: stagger });
+}
+
+/** 攻擊者能不能打這個目標：目標身上有「只能被施加者打」的狀態，而施加者還活著、不是攻擊者 → 不能 */
+export function canTarget(s: BattleState, attacker: string, target: string): boolean {
+  const u = unit(s, target);
+  for (const [sid, st] of Object.entries(u.statuses)) {
+    if (!st.source || st.source === attacker) continue;
+    const d = s.statusDefs[sid];
+    if (d?.onlyBySource && s.units[st.source] && !s.units[st.source]!.dead) return false;
+  }
+  return true;
 }

@@ -6,7 +6,7 @@ import type { Ctx } from './state';
 import { canAct, def, defense, name, unit } from './state';
 import { headsChance, addSp } from './sanity';
 import { applyDamage, computeDamage } from './damage';
-import { fire, modsOf, value } from './passives';
+import { canTarget, fire, modsOf, value } from './passives';
 
 export type CoinStatus = 'active' | 'broken' | 'spentUnbreakable';
 
@@ -291,7 +291,7 @@ function consumeDefense(ctx: Ctx, unitId: string, defenseId: string): void {
 export function randomFoe(ctx: Ctx, unitId: string): string | null {
   const s = ctx.s;
   const side = def(s, unitId).side;
-  const foes = s.order.filter((id) => def(s, id).side !== side && !unit(s, id).dead);
+  const foes = s.order.filter((id) => def(s, id).side !== side && !unit(s, id).dead && canTarget(s, unitId, id));
   if (foes.length === 0) return null;
   if (foes.length === 1) return foes[0]!;
   return foes[ctx.roller.int(0, foes.length - 1, `${name(s, unitId)} 隨機目標`)]!;

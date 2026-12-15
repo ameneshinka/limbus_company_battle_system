@@ -99,6 +99,7 @@ function apply(ctx: Ctx, a: Action): void {
       patternTurnStart(ctx);
       decksTurnStart(ctx);
       releasePending(ctx);
+      if (s.turn === 1) fireAll(ctx, 'battleStart');
       fireAll(ctx, 'turnStart');
       processRequests(ctx);
       // 行動格成長、每格擲速度
@@ -191,7 +192,10 @@ function checkResult(ctx: Ctx): void {
   const hasSide = (side: 'ally' | 'enemy') => s.order.some((id) => def(s, id).side === side);
   if (hasSide('enemy') && !alive('enemy')) s.result = 'allyWin';
   else if (hasSide('ally') && !alive('ally')) s.result = 'enemyWin';
-  if (s.result !== 'ongoing') ctx.events.push({ kind: 'battleEnd', result: s.result });
+  if (s.result !== 'ongoing') {
+    ctx.events.push({ kind: 'battleEnd', result: s.result });
+    fireAll(ctx, 'battleEnd');
+  }
 }
 
 export interface ReplayResult {

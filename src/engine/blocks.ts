@@ -57,7 +57,9 @@ export type Condition =
   | { coin: 'heads' | 'tails' }
   | { chance: Expr }
   | { skillTag: string; who?: 'self' | 'target' }
-  | { damageType: DamageType; who?: 'self' | 'target' };
+  | { damageType: DamageType; who?: 'self' | 'target' }
+  /** 狀態相關觸發（狀態被施加、歸零、引爆、受到狀態傷害前）：是不是這個狀態 */
+  | { statusIs: string };
 
 export type Pool = 'allies' | 'alliesExceptSelf' | 'enemies' | 'all';
 

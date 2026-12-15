@@ -7,7 +7,7 @@ import type { Ctx, BattleState } from './state';
 import { BASE_SET } from './deck';
 import { canAct, def, defense, name, skill, unit } from './state';
 import { beginUse, randomFoe, resolveAttack, resolveClash, useSkill, type SkillUse } from './combat';
-import { fire, resolveTargets, type FlowRequest } from './passives';
+import { canTarget, fire, resolveTargets, type FlowRequest } from './passives';
 import { enhance, pickCard, rebuildDeck, requestPattern, usesPattern } from './deck';
 
 export interface Slot {
@@ -160,6 +160,7 @@ export function setPlan(ctx: Ctx, slotId: string, plan: Plan): void {
     const sk = skill(s, plan.skill);
     const target = slotOf(s, plan.target);
     if (def(s, target.unit).side === d.side) throw new Error(`${sl.id} 不能瞄準自己人（${target.id}）`);
+    if (!canTarget(s, sl.unit, target.unit)) throw new Error(`${name(s, target.unit)} 現在只能被特定的人攻擊，${name(s, sl.unit)} 打不到`);
     for (const x of plan.extraTargets ?? []) slotOf(s, x);
     if (!sl.fixedSkill && !usesPattern(s, sl.unit) && s.decks[sl.unit]) {
       pickCard(ctx, sl.unit, sk.id);
@@ -169,7 +170,7 @@ export function setPlan(ctx: Ctx, slotId: string, plan: Plan): void {
     let finalPlan: Plan = plan;
     if (sk.forceTarget) {
       const forced = resolveTargets(ctx, sk.forceTarget, { self: sl.unit, target: target.unit })[0];
-      if (forced && forced !== target.unit) {
+      if (forced && forced !== target.unit && canTarget(s, sl.unit, forced)) {
         const fs = t.slots.find((x) => x.unit === forced);
         if (fs) {
           finalPlan = { ...plan, target: fs.id };
@@ -214,7 +215,7 @@ export function matchClashes(s: BattleState): Exchange[] {
       out.push({ kind: 'clash', a: x.id, b: y.id, speed: Math.max(x.speed, y.speed) });
     }
   }
-  // 2. 攔截（只有 PL 這邊）：瞄準敵人格 y、但 y 打的是隊友；速度比 y 快（或技能無視速度）。搶同一格時最快者得
+  // 2. 攔截：瞄準 y、但 y 打的是別人。PL 要速度比 y 快；技能無視速度則雙方都可以。搶同一格時最快者得
   const ordered = [...slots].sort((p, q) => q.speed - p.speed || tieOrder(s, p, q));
   for (const y of slots) {
     if (paired.has(y.id)) continue;
@@ -222,9 +223,9 @@ export function matchClashes(s: BattleState): Exchange[] {
       (x) =>
         !paired.has(x.id) &&
         x.id !== y.id &&
-        def(s, x.unit).side === 'ally' &&
         target(x) === y.id &&
-        (x.speed > y.speed || !!skill(s, (x.plan as Extract<Plan, { kind: 'skill' }>).skill).traits?.ignoreSpeedForClash),
+        // PL 比較快可以攔截；有「無視速度」特性的技能，雙方都能強行拚點
+        ((def(s, x.unit).side === 'ally' && x.speed > y.speed) || !!skill(s, (x.plan as Extract<Plan, { kind: 'skill' }>).skill).traits?.ignoreSpeedForClash),
     );
     if (contender) {
       paired.add(contender.id);
@@ -271,13 +272,13 @@ function payCost(ctx: Ctx, uid: string, skillId: string): boolean {
 
 /** 目標陣亡時改打同陣營另一個還活著的人 */
 function liveTarget(ctx: Ctx, attacker: string, targetUnit: string): string | null {
-  if (!unit(ctx.s, targetUnit).dead) return targetUnit;
   const s = ctx.s;
+  if (!unit(s, targetUnit).dead && canTarget(s, attacker, targetUnit)) return targetUnit;
   const side = def(s, targetUnit).side;
-  const alive = s.order.filter((id) => def(s, id).side === side && !unit(s, id).dead);
+  const alive = s.order.filter((id) => def(s, id).side === side && !unit(s, id).dead && canTarget(s, attacker, id));
   if (alive.length === 0) return null;
   const pick = alive.length === 1 ? alive[0]! : alive[ctx.roller.int(0, alive.length - 1, `${name(s, attacker)} 目標陣亡，改選目標`)]!;
-  ctx.events.push({ kind: 'note', text: `${name(s, targetUnit)} 已陣亡，${name(s, attacker)} 改打 ${name(s, pick)}` });
+  ctx.events.push({ kind: 'note', text: `${name(s, targetUnit)} ${unit(s, targetUnit).dead ? '已陣亡' : '打不到'}，${name(s, attacker)} 改打 ${name(s, pick)}` });
   return pick;
 }
 
@@ -291,11 +292,12 @@ function extraTargets(ctx: Ctx, sl: Slot, mainTarget: string): string[] {
   const p = skillPlan(sl);
   const n = Math.max(1, skill(s, p.skill).attackWeight ?? 1) - 1;
   if (n <= 0) return [];
-  const chosen = (p.extraTargets ?? []).map((id) => slotOf(s, id).unit).filter((u) => u !== mainTarget && !unit(s, u).dead);
+  const ok = (u: string) => !unit(s, u).dead && canTarget(s, sl.unit, u);
+  const chosen = (p.extraTargets ?? []).map((id) => slotOf(s, id).unit).filter((u) => u !== mainTarget && ok(u));
   const side = def(s, mainTarget).side;
   for (const id of s.order) {
     if (chosen.length >= n) break;
-    if (id !== mainTarget && !chosen.includes(id) && def(s, id).side === side && !unit(s, id).dead) chosen.push(id);
+    if (id !== mainTarget && !chosen.includes(id) && def(s, id).side === side && ok(id)) chosen.push(id);
   }
   return [...new Set(chosen)].slice(0, n);
 }
@@ -450,8 +452,11 @@ export function suggestPlans(s: BattleState, side: 'ally' | 'enemy'): { slot: st
       sk = rows.length ? rows[p.index % rows.length]?.[i] : undefined;
     }
     if (!sk) sk = s.decks[sl.unit]?.pile[0] ?? def(s, sl.unit).skills[0];
-    const tgt = foes[out.length % Math.max(1, foes.length)];
-    if (sk && tgt) out.push({ slot: sl.id, plan: { kind: 'skill', skill: sk, target: tgt.id } });
+    const mine = foes.filter((f) => canTarget(s, sl.unit, f.unit));
+    const tgt = mine[out.length % Math.max(1, mine.length)];
+    // 輪替清單裡也可以排防禦技能（例如這格固定閃避）
+    if (sk && def(s, sl.unit).defenses.includes(sk) && !s.skills[sk]) out.push({ slot: sl.id, plan: { kind: 'defense', defense: sk } });
+    else if (sk && tgt) out.push({ slot: sl.id, plan: { kind: 'skill', skill: sk, target: tgt.id } });
   }
   return out;
 }

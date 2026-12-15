@@ -1,0 +1,112 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`#16 黃金回放 > 千眼觀測者：固定種子打完一整場，回放結果一致 1`] = `
+{
+  "digest": "0b089ede",
+  "hp": {
+    "chen": 43,
+    "lin": 0,
+    "su": 0,
+    "wang": 90,
+    "watcher": 0,
+  },
+  "kinds": {
+    "attackStart": 37,
+    "battleEnd": 1,
+    "clashEnd": 7,
+    "clashExchange": 11,
+    "clashStart": 7,
+    "coin": 98,
+    "coinBroken": 11,
+    "death": 3,
+    "fixedDamage": 30,
+    "hit": 59,
+    "note": 26,
+    "sanity": 11,
+    "shield": 4,
+    "speed": 60,
+    "stagger": 6,
+    "staggerRecover": 3,
+    "status": 80,
+    "turnEnd": 7,
+    "turnStart": 8,
+  },
+  "result": "allyWin",
+  "turns": 8,
+}
+`;
+
+exports[`#16 黃金回放 > 殘像舞者：固定種子打完一整場，回放結果一致 1`] = `
+{
+  "digest": "2a668ccc",
+  "hp": {
+    "chen": 0,
+    "dancer": 111,
+    "lin": 0,
+    "su": 0,
+    "wang": 0,
+  },
+  "kinds": {
+    "attackStart": 44,
+    "battleEnd": 1,
+    "clashEnd": 7,
+    "clashExchange": 12,
+    "clashStart": 7,
+    "coin": 117,
+    "coinBroken": 11,
+    "death": 4,
+    "evade": 9,
+    "fixedDamage": 12,
+    "hit": 58,
+    "lowMorale": 2,
+    "note": 40,
+    "sanity": 26,
+    "shield": 3,
+    "speed": 67,
+    "stagger": 8,
+    "status": 68,
+    "turnEnd": 8,
+    "turnStart": 9,
+  },
+  "result": "enemyWin",
+  "turns": 9,
+}
+`;
+
+exports[`#16 黃金回放 > 發令官：固定種子打完一整場，回放結果一致 1`] = `
+{
+  "digest": "743ad028",
+  "hp": {
+    "chen": 39,
+    "herald": 0,
+    "lin": 0,
+    "soldier1": 0,
+    "soldier2": 0,
+    "su": 42,
+    "wang": 53,
+  },
+  "kinds": {
+    "attackStart": 32,
+    "battleEnd": 1,
+    "clashEnd": 14,
+    "clashExchange": 28,
+    "clashStart": 14,
+    "coin": 151,
+    "coinBroken": 26,
+    "death": 4,
+    "fixedDamage": 7,
+    "hit": 56,
+    "note": 28,
+    "sanity": 18,
+    "shield": 4,
+    "speed": 56,
+    "stagger": 7,
+    "staggerRecover": 1,
+    "status": 67,
+    "turnEnd": 5,
+    "turnStart": 6,
+  },
+  "result": "allyWin",
+  "turns": 6,
+}
+`;

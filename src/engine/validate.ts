@@ -220,7 +220,7 @@ export function validatePack(input: unknown): PackError[] {
           else
             rows.forEach((row: unknown, r) => {
               if (!Array.isArray(row)) return err(`units[${i}].patterns.${pn}[${r}]`, '每一回合要是技能清單');
-              row.forEach((id: unknown, c) => (!isStr(id) || !skillIds.has(id)) && err(`units[${i}].patterns.${pn}[${r}][${c}]`, `輪替清單「${pn}」引用了不存在的技能「${String(id)}」`));
+              row.forEach((id: unknown, c) => (!isStr(id) || !(skillIds.has(id) || defenseIds.has(id))) && err(`units[${i}].patterns.${pn}[${r}][${c}]`, `輪替清單「${pn}」引用了不存在的技能「${String(id)}」`));
             });
         }
       }

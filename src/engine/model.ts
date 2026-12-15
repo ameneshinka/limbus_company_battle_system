@@ -115,7 +115,7 @@ export interface UnitDef {
   dex?: number;
   /** 被動（積木） */
   passives?: Block[];
-  /** 固定輪替出招：清單名稱 → 每回合要用的技能（一回合一列，依序輪替） */
+  /** 固定輪替出招：清單名稱 → 每回合要用的技能（一回合一列，依序輪替；也可以放防禦技能） */
   patterns?: Record<string, string[][]>;
   /** 一開始用哪個輪替清單；不填＝用牌堆隨機抽牌 */
   pattern?: string;
@@ -163,7 +163,7 @@ export interface UnitState {
   /** 身上的狀態：狀態 id → 強度、次數 */
   statuses: Record<string, StatusStack>;
   /** 下回合開始才發放的狀態 */
-  pending: { status: string; potency: number; count: number }[];
+  pending: { status: string; potency: number; count: number; source?: string }[];
   /** 計數器（本回合／整場） */
   counters: Record<string, number>;
   /** 每回合開始清零的計數器名稱 */
@@ -177,6 +177,8 @@ export interface UnitState {
 export interface StatusStack {
   potency: number;
   count: number;
+  /** 最後施加的人 */
+  source?: string;
 }
 
 export interface Modifiers {
@@ -238,6 +240,8 @@ export interface StatusDef {
   mods?: Partial<Record<ModKey, Expr>>;
   /** 只對某些傷害類型生效（例如斬擊易損） */
   damageTypes?: DamageType[];
+  /** 擁有者只能被施加這個狀態的人打（例如獵物標記）；施加者倒下後失效 */
+  onlyBySource?: boolean;
   /** 觸發規則 */
   blocks?: Block[];
   description?: string;

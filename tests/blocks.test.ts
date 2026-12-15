@@ -15,7 +15,7 @@ import {
   type StatusDef,
   type UnitDef,
 } from '../src/engine';
-import { dummy, last, run, skill } from './helpers';
+import { arena, dummy, last, run, skill } from './helpers';
 
 function world(units: UnitDef[], skills: AttackSkill[], statuses: StatusDef[] = []): Battle {
   const settings = mergeSettings(DEFAULT_SETTINGS, {});
@@ -43,7 +43,7 @@ describe('#11 被動積木', () => {
     const b = world([ally('a', { sanity: { enabled: true, start: 15 }, passives: [bleedOnWin] }), dummy('b')], skills);
     const { state } = last(run(b, T, [clashAB, [1, 0, 1]]));
     expect(state.units.a!.sp).toBe(25);
-    expect(state.units.b!.statuses.bleed).toEqual({ potency: 2, count: 1 });
+    expect(state.units.b!.statuses.bleed).toMatchObject({ potency: 2, count: 1 });
   });
 
   it('理智不到 20 就不觸發', () => {
@@ -55,7 +55,7 @@ describe('#11 被動積木', () => {
   it('同一條積木每回合最多觸發 2 次，下回合重算', () => {
     const b = world([ally('a', { sanity: { enabled: true, start: 15 }, passives: [bleedOnWin] }), dummy('b')], skills);
     const three = run(b, T, [clashAB, [1, 0, 1]], [clashAB, [1, 0, 1]], [clashAB, [1, 0, 1]]);
-    expect(last(three).state.units.b!.statuses.bleed).toEqual({ potency: 4, count: 2 });
+    expect(last(three).state.units.b!.statuses.bleed).toMatchObject({ potency: 4, count: 2 });
     const next = run(three, E, T, [clashAB, [1, 0, 1]]);
     expect(last(next).state.units.b!.statuses.bleed!.potency).toBe(6);
   });
@@ -245,7 +245,7 @@ describe('#12 內建狀態', () => {
   it('燒傷：回合結束扣血並減 1 次', () => {
     const { state } = last(run(two(), T, st('b', 'burn', 3, 2), E));
     expect(state.units.b!.hp).toBe(197);
-    expect(state.units.b!.statuses.burn).toEqual({ potency: 3, count: 1 });
+    expect(state.units.b!.statuses.burn).toMatchObject({ potency: 3, count: 1 });
     const s2 = last(run(two(), T, st('b', 'burn', 3, 2), E, T, E)).state;
     expect(s2.units.b!.hp).toBe(194);
     expect(s2.units.b!.statuses.burn).toBeUndefined();
@@ -255,7 +255,7 @@ describe('#12 內建狀態', () => {
     const b = two({ staggerThresholds: [99] });
     const { state } = last(run(b, T, st('a', 'bleed', 4, 3), [atk, [0, 0]]));
     expect(state.units.a!.hp).toBe(200 - 8);
-    expect(state.units.a!.statuses.bleed).toEqual({ potency: 4, count: 1 });
+    expect(state.units.a!.statuses.bleed).toMatchObject({ potency: 4, count: 1 });
     expect(state.units.a!.staggerLevel).toBe(0);
   });
 
@@ -281,13 +281,13 @@ describe('#12 內建狀態', () => {
     const hits = events.filter((e) => e.kind === 'hit');
     expect(hits.map((h) => h.kind === 'hit' && h.crit)).toEqual([true, false]);
     expect(hits[0]!.kind === 'hit' && hits[0]!.damage).toBe(6); // 5 × 1.2
-    expect(state.units.a!.statuses.poise).toEqual({ potency: 10, count: 2 });
+    expect(state.units.a!.statuses.poise).toMatchObject({ potency: 10, count: 2 });
     expect(last(run(two(), T, st('a', 'poise', 10, 1), E)).state.units.a!.statuses.poise).toBeUndefined();
   });
 
   it('充能：上限 20，回合結束 −1 次', () => {
     const s = last(run(two(), T, st('a', 'charge', 30, 5), E)).state;
-    expect(s.units.a!.statuses.charge).toEqual({ potency: 20, count: 4 });
+    expect(s.units.a!.statuses.charge).toMatchObject({ potency: 20, count: 4 });
   });
 
   it('震顫：被引爆時失衡閾值上移＝強度 %', () => {
@@ -347,7 +347,7 @@ describe('#12 內建狀態', () => {
     expect(last(run(b, T, st('b', 'burn', 2, 1), E)).state.units.b!.shield).toBe(5);
     const s = last(run(two({ passives: [{ on: 'turnStart', do: [{ swapStatus: ['burn', 'bleed'] }] }] }), st('a', 'burn', 4, 2), T)).state;
     expect(s.units.a!.statuses.burn).toBeUndefined();
-    expect(s.units.a!.statuses.bleed).toEqual({ potency: 4, count: 2 });
+    expect(s.units.a!.statuses.bleed).toMatchObject({ potency: 4, count: 2 });
     const c = last(run(two({ passives: [{ on: 'turnStart', do: [{ clearStatuses: true, keep: ['charge'] }] }] }), st('a', 'burn', 4, 2), st('a', 'charge', 3, 1), T)).state;
     expect(Object.keys(c.units.a!.statuses)).toEqual(['charge']);
   });
@@ -356,5 +356,15 @@ describe('#12 內建狀態', () => {
     const early: StatusDef = { id: 'burn', name: '燒傷', damaging: true, blocks: [{ on: 'turnStart', do: [{ fixedDamage: 'potency', to: 'self' }, { status: 'burn', count: -1, to: 'self' }] }] };
     const s = last(run(two({}, {}, undefined, [early]), st('b', 'burn', 5, 1), T)).state;
     expect(s.units.b!.hp).toBe(195);
+  });
+});
+
+describe('#11 戰鬥開始／結束觸發', () => {
+  it('第 1 回合開始前觸發「戰鬥開始」，只觸發一次', () => {
+    const b = arena([dummy('a', { side: 'ally', passives: [{ on: 'battleStart', do: [{ status: 'poise', potency: 3, count: 3, to: 'self' }] }] }), dummy('e')], [skill('a.hit', 3, [3]), skill('e.hit', 3, [3])]).battle;
+    let r = run(b, { type: 'turnStart' });
+    expect(last(r).state.units.a!.statuses.poise).toMatchObject({ potency: 3, count: 3 });
+    r = run(r, { type: 'turnEnd' }, { type: 'turnStart' });
+    expect(last(r).state.units.a!.statuses.poise!.potency).toBe(3);
   });
 });
