@@ -15,3 +15,4 @@ export * from './blocks';
 export * from './statuses';
 export * from './passives';
 export * from './blockcheck';
+export * from './deck';

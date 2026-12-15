@@ -114,7 +114,7 @@ export type Effect =
   | { useSkill: string; target?: Selector }
   | { addSlot: { skill?: string; count?: Expr } }
   | { endTurn: true }
-  | { enhance: string }
+  | { enhance: string; replaces?: string; mode?: 'replace' | 'add'; count?: number }
   | { skillSet: string; mode: 'replace' | 'add' }
   | { pattern: string }
   // 其他

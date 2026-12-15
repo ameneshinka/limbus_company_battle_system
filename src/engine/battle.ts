@@ -8,7 +8,8 @@ import { Roller, type RollRecord } from './rng';
 import type { BattleState, Ctx } from './state';
 import { canAct, def, defense, makeCtx, skill, unit } from './state';
 import { beginUse, resolveAttack, resolveClash, useSkill } from './combat';
-import { addStatus, expireTurnStatuses, fireAll, releasePending } from './passives';
+import { addStatus, expireTurnStatuses, fireAll, releasePending, type FlowRequest } from './passives';
+import { decksTurnStart, enhance, patternTurnEnd, patternTurnStart, pickCard, requestPattern } from './deck';
 import { applyDamage, staggerTurnEnd } from './damage';
 import { addSp, sanityTurnEnd, sanityTurnStart } from './sanity';
 
@@ -26,6 +27,8 @@ export type Action =
   | { type: 'fixedDamage'; unit: string; amount: number; source: string; canStagger?: boolean }
   | { type: 'kpSet'; unit: string; field: 'hp' | 'sp' | 'shield' | 'staggerLevel' | 'dead'; value: number | boolean }
   | { type: 'addStatus'; unit: string; status: string; potency: number; count: number }
+  | { type: 'pickCard'; unit: string; skill: string }
+  | { type: 'enhance'; unit: string; skill: string; replaces?: string; mode?: 'replace' | 'add'; count?: number }
   | { type: 'note'; text: string };
 
 /** 紀錄裡的一筆：動作＋KP 對這個動作裡第幾次擲骰的覆寫 */
@@ -57,8 +60,7 @@ export function step(state: BattleState, entry: LogEntry): StepResult {
   const roller = new Roller(s.rng, entry.overrides ?? {});
   const ctx: Ctx = makeCtx(s, roller);
   apply(ctx, entry.action);
-  // 回合流程效果（issue #13～#15 接手）；目前先記下來給 KP 看
-  for (const r of ctx.requests) ctx.events.push({ kind: 'flow', unit: r.unit, effect: JSON.stringify(r.effect) });
+  handleRequests(ctx);
   s.rng = roller.rngState;
   checkResult(ctx);
   return { state: s, events: ctx.events, rolls: roller.records };
@@ -85,6 +87,8 @@ function apply(ctx: Ctx, a: Action): void {
         const u = unit(s, id);
         if (u.panicked) u.actionsCancelled = true;
       }
+      patternTurnStart(ctx);
+      decksTurnStart(ctx);
       releasePending(ctx);
       fireAll(ctx, 'turnStart');
       return;
@@ -93,6 +97,7 @@ function apply(ctx: Ctx, a: Action): void {
       ctx.events.push({ kind: 'turnEnd', turn: s.turn });
       fireAll(ctx, 'turnEnd');
       expireTurnStatuses(ctx);
+      patternTurnEnd(ctx);
       staggerTurnEnd(ctx);
       sanityTurnEnd(ctx);
       return;
@@ -142,8 +147,30 @@ function apply(ctx: Ctx, a: Action): void {
       addStatus(ctx, a.unit, a.status, a.potency, a.count);
       return;
     }
+    case 'pickCard':
+      pickCard(ctx, a.unit, a.skill);
+      return;
+    case 'enhance':
+      enhance(ctx, a.unit, a.skill, { ...(a.replaces ? { replaces: a.replaces } : {}), ...(a.mode ? { mode: a.mode } : {}), ...(a.count ? { count: a.count } : {}) });
+      return;
     case 'note':
       return note(ctx, a.text);
+  }
+}
+
+/** 被動要求的回合流程效果；還沒有回合流程接手的，先記下來給 KP 看 */
+function handleRequests(ctx: Ctx): void {
+  let guard = 0;
+  while (ctx.requests.length > 0 && guard++ < 100) {
+    const r = ctx.requests.shift() as FlowRequest;
+    const e = r.effect;
+    if ('enhance' in e) {
+      enhance(ctx, r.unit, e.enhance, { ...(e.replaces ? { replaces: e.replaces } : {}), ...(e.mode ? { mode: e.mode } : {}), ...(e.count ? { count: e.count } : {}) });
+    } else if ('pattern' in e) {
+      requestPattern(ctx, r.unit, e.pattern);
+    } else {
+      ctx.events.push({ kind: 'flow', unit: r.unit, effect: JSON.stringify(e) });
+    }
   }
 }
 

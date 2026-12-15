@@ -209,7 +209,29 @@ export function validatePack(input: unknown): PackError[] {
       if (Array.isArray(s.coins)) s.coins.forEach((c: unknown, j) => isObj(c) && checkBlocks(c.effects, `${key}[${i}].coins[${j}].effects`, err, env));
     });
   }
-  if (Array.isArray(pack.units)) pack.units.forEach((u: unknown, i) => isObj(u) && checkBlocks(u.passives, `units[${i}].passives`, err, env));
+  if (Array.isArray(pack.units))
+    pack.units.forEach((u: unknown, i) => {
+      if (!isObj(u)) return;
+      checkBlocks(u.passives, `units[${i}].passives`, err, env);
+      if (u.patterns !== undefined) {
+        if (!isObj(u.patterns)) return err(`units[${i}].patterns`, '輪替清單要寫成 { "清單名": [["技能1", "技能2"], ["技能3"]] }');
+        for (const [pn, rows] of Object.entries(u.patterns)) {
+          if (!Array.isArray(rows) || rows.length === 0) err(`units[${i}].patterns.${pn}`, `輪替清單「${pn}」至少要有一回合`);
+          else
+            rows.forEach((row: unknown, r) => {
+              if (!Array.isArray(row)) return err(`units[${i}].patterns.${pn}[${r}]`, '每一回合要是技能清單');
+              row.forEach((id: unknown, c) => (!isStr(id) || !skillIds.has(id)) && err(`units[${i}].patterns.${pn}[${r}][${c}]`, `輪替清單「${pn}」引用了不存在的技能「${String(id)}」`));
+            });
+        }
+      }
+      if (u.pattern !== undefined && (!isObj(u.patterns) || !(String(u.pattern) in u.patterns)))
+        err(`units[${i}].pattern`, `起始輪替清單「${String(u.pattern)}」不存在`);
+    });
+  if (Array.isArray(pack.skills))
+    pack.skills.forEach((s: unknown, i) => {
+      if (isObj(s) && s.enhances !== undefined && (!isStr(s.enhances) || !skillIds.has(s.enhances)))
+        err(`skills[${i}].enhances`, `強化版指向不存在的技能「${String(s.enhances)}」`);
+    });
   if (pack.skillSets !== undefined) {
     if (!Array.isArray(pack.skillSets)) err('skillSets', 'skillSets 要是清單');
     else

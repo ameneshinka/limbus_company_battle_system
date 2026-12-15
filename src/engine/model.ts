@@ -44,6 +44,8 @@ export interface AttackSkill {
   effects?: Block[];
   /** 使用時要消耗的資源，例如 { "ammo": 1 } */
   cost?: Record<string, number>;
+  /** 強化版：這個技能是哪個技能的強化（強化效果沒寫 replaces 時用） */
+  enhances?: string;
 }
 
 export type DefenseKind = 'guard' | 'evade' | 'counter';
@@ -95,6 +97,10 @@ export interface UnitDef {
   dex?: number;
   /** 被動（積木） */
   passives?: Block[];
+  /** 固定輪替出招：清單名稱 → 每回合要用的技能（一回合一列，依序輪替） */
+  patterns?: Record<string, string[][]>;
+  /** 一開始用哪個輪替清單；不填＝用牌堆隨機抽牌 */
+  pattern?: string;
   /** 模組欄位：攻防等級（模組關閉時不用） */
   offenseLevel?: number;
   defenseLevel?: number;

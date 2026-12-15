@@ -7,6 +7,7 @@ import type { Settings } from './settings';
 import type { BattleEvent } from './events';
 import { BUILTIN_STATUSES } from './statuses';
 import type { FlowRequest } from './passives';
+import type { DeckState, PatternState } from './deck';
 
 export interface BattleState {
   turn: number;
@@ -25,6 +26,10 @@ export interface BattleState {
   activeSets: Record<string, string[]>;
   /** 本回合擲出的速度 */
   speeds: Record<string, number>;
+  /** 每個單位的牌堆（issue #13） */
+  decks: Record<string, DeckState>;
+  /** 每個單位的固定輪替狀態 */
+  patterns: Record<string, PatternState>;
   /** 單位狀態（會變） */
   units: Record<string, UnitState>;
   /** 單位順序（內容包順序，同速時用） */
@@ -104,6 +109,8 @@ export function createBattleState(setup: BattleSetup): BattleState {
     skillSets: Object.fromEntries((setup.skillSets ?? []).map((k) => [k.id, k])),
     activeSets: {},
     speeds: {},
+    decks: {},
+    patterns: Object.fromEntries(setup.units.filter((u) => u.pattern).map((u) => [u.id, { name: u.pattern!, index: 0, next: null }])),
     units,
     order: setup.units.map((u) => u.id),
     armedDefenses: {},
