@@ -23,7 +23,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 button.primary { background: var(--ally); color: white; border-color: transparent; }
 button.danger { color: var(--enemy); }
 button.small { padding: 0.1rem 0.5rem; font-size: 0.85rem; }
-input, select { font: inherit; padding: 0.2rem 0.3rem; border-radius: 4px; border: 1px solid var(--line); background: transparent; }
+input, select { font: inherit; padding: 0.2rem 0.3rem; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: inherit; }
+/* 下拉選單：展開的選項清單要有實心底色，深色模式才不會白底白字 */
+select { background-color: Canvas; color: CanvasText; }
+select option, select optgroup { background-color: Canvas; color: CanvasText; }
 input.short { width: 4.5rem; }
 label { display: inline-flex; gap: 0.3rem; align-items: center; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
