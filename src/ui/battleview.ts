@@ -138,7 +138,7 @@ export function renderBattle(root: HTMLElement, ses: Session, leave: () => void)
         { class: 'row' },
         h('select', { onchange: (e: Event) => (sid = (e.target as HTMLSelectElement).value) }, Object.values(s.statusDefs).map((d) => h('option', { value: d.id }, d.name))),
         h('label', {}, '強度', h('input', { type: 'number', value: 1, class: 'short', onchange: (e: Event) => (pot = Number((e.target as HTMLInputElement).value)) })),
-        h('label', {}, '次數', h('input', { type: 'number', value: 1, class: 'short', onchange: (e: Event) => (cnt = Number((e.target as HTMLInputElement).value)) })),
+        h('label', {}, '層數', h('input', { type: 'number', value: 1, class: 'short', onchange: (e: Event) => (cnt = Number((e.target as HTMLInputElement).value)) })),
         h('button', { onclick: () => act({ type: 'addStatus', unit: id, status: sid, potency: pot, count: cnt }) }, '加上狀態'),
       ),
       h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => act({ type: 'kpSet', unit: id, field: 'dead', value: !u.dead }) }, u.dead ? '復活' : '直接判定倒下')),

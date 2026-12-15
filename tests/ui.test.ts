@@ -110,10 +110,10 @@ describe('紀錄顯示狀態、計數器、資源的增減', () => {
   const lin = 'lin';
   const base = { kind: 'status' as const, unit: lin, status: 'bleed' };
   it('新獲得、增減、消失都寫成一行', () => {
-    expect(describeEvent(s, { ...base, potency: 3, count: 2, prevPotency: 0, prevCount: 0 })).toContain('獲得流血（強度 3、次數 2）');
-    expect(describeEvent(s, { ...base, potency: 3, count: 4, prevPotency: 3, prevCount: 5 })).toContain('流血 次數 5 → 4（-1）（強度 3）');
-    expect(describeEvent(s, { ...base, potency: 5, count: 6, prevPotency: 3, prevCount: 4 })).toContain('流血 強度 3 → 5（+2）、次數 4 → 6（+2）');
-    expect(describeEvent(s, { ...base, potency: 0, count: 0, prevPotency: 3, prevCount: 1 })).toContain('的流血消失（原本強度 3、次數 1）');
+    expect(describeEvent(s, { ...base, potency: 3, count: 2, prevPotency: 0, prevCount: 0 })).toContain('獲得流血（強度 3、層數 2）');
+    expect(describeEvent(s, { ...base, potency: 3, count: 4, prevPotency: 3, prevCount: 5 })).toContain('流血 層數 5 → 4（-1）（強度 3）');
+    expect(describeEvent(s, { ...base, potency: 5, count: 6, prevPotency: 3, prevCount: 4 })).toContain('流血 強度 3 → 5（+2）、層數 4 → 6（+2）');
+    expect(describeEvent(s, { ...base, potency: 0, count: 0, prevPotency: 3, prevCount: 1 })).toContain('的流血消失（原本強度 3、層數 1）');
   });
   it('計數器和資源', () => {
     expect(describeEvent(s, { kind: 'counterChange', unit: lin, counter: 'hits', from: 1, to: 2 })).toContain('計數器「hits」1 → 2');

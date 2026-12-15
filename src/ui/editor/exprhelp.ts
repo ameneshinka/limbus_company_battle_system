@@ -28,7 +28,7 @@ const MOMENT: Opt[] = [
   ['power', '這次的威力'],
   ['damage', '這次的傷害'],
   ['potency', '這個狀態的強度（狀態自己的積木用）'],
-  ['count', '這個狀態的次數（狀態自己的積木用）'],
+  ['count', '這個狀態的層數（狀態自己的積木用）'],
 ];
 
 const WHO: Opt[] = [['self', '自己'], ['target', '目標']];
@@ -69,7 +69,7 @@ export function varGroups(pack: ContentPack): VarGroup[] {
     const opts: Opt[] = UNIT_STATS.map(([k, l]) => [`${who}.${k}`, `${whoL}的${l}`]);
     for (const [id, name] of st) {
       opts.push([`${who}.status.${id}.potency`, `${whoL}的${name}強度`]);
-      opts.push([`${who}.status.${id}.count`, `${whoL}的${name}次數`]);
+      opts.push([`${who}.status.${id}.count`, `${whoL}的${name}層數`]);
     }
     for (const r of resources) opts.push([`${who}.resource.${r}`, `${whoL}的資源「${r}」`]);
     groups.push({ label: whoL, opts });
@@ -112,7 +112,7 @@ export function nameOf(id: string, pack: ContentPack): string {
     if (stat && parts.length === 2) return `${who}的${stat[1]}`;
     if (head === 'status' && a) {
       const n = st.get(a) ?? a;
-      return b === 'count' ? `${who}的${n}次數` : b === 'has' ? `${who}有沒有${n}（有＝1）` : `${who}的${n}強度`;
+      return b === 'count' ? `${who}的${n}層數` : b === 'has' ? `${who}有沒有${n}（有＝1）` : `${who}的${n}強度`;
     }
     if (head === 'resource' && a) return `${who}的資源「${a}」`;
     if (head === 'counter' && a) return `${who}的計數器「${a}」`;

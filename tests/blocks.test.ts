@@ -295,7 +295,7 @@ describe('#12 內建狀態', () => {
     expect(s2.units.b!.statuses.sinking!.count).toBe(3);
   });
 
-  it('呼吸：暴擊率＝強度 × 5%，暴擊時次數 −1', () => {
+  it('呼吸：暴擊率＝強度 × 5%，暴擊時層數 −1', () => {
     // 擲骰：硬幣1、暴擊、硬幣2、暴擊
     const { state, events } = last(run(two(), T, st('a', 'poise', 10, 3), [atk, [0, 1, 0, 0]]));
     const hits = events.filter((e) => e.kind === 'hit');

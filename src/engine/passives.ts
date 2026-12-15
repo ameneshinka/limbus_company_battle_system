@@ -87,7 +87,7 @@ export function setResource(ctx: Ctx, unitId: string, name: string, value: numbe
   if (value !== from) ctx.events.push({ kind: 'resourceChange', unit: unitId, resource: name, from, to: value, ...(reason ? { reason } : {}) });
 }
 
-/** 施加（或減少）狀態。新施加時：只給強度就次數 1，只給次數就強度 1 */
+/** 施加（或減少）狀態。新施加時：只給強度就層數 1，只給層數就強度 1 */
 export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number, source?: string): void {
   const s = ctx.s;
   const u = unit(s, unitId);
@@ -200,7 +200,7 @@ function badVar(n: string): never {
 interface Source {
   key: string;
   block: Block;
-  /** 狀態的積木：綁定這個狀態的強度與次數 */
+  /** 狀態的積木：綁定這個狀態的強度與層數 */
   statusId?: string;
 }
 

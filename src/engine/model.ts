@@ -160,7 +160,7 @@ export interface UnitState {
   actionsCancelled: boolean;
   /** 基本數值修正（KP 或效果直接改的）；狀態詞條的修正另外即時算 */
   mods: Modifiers;
-  /** 身上的狀態：狀態 id → 強度、次數 */
+  /** 身上的狀態：狀態 id → 強度、層數 */
   statuses: Record<string, StatusStack>;
   /** 下回合開始才發放的狀態 */
   pending: { status: string; potency: number; count: number; source?: string }[];
@@ -226,11 +226,11 @@ export type ModKey = keyof Modifiers;
 export interface StatusDef {
   id: string;
   name: string;
-  /** 強度與次數上限（不填用設定檔） */
+  /** 強度與層數上限（不填用設定檔） */
   cap?: number;
   /** turn＝回合結束時移除（例如易損、加速） */
   duration?: 'turn';
-  /** 只看強度、不看次數（次數永遠當 1） */
+  /** 只看強度、不看層數（層數永遠當 1） */
   potencyOnly?: boolean;
   /** 這個狀態造成的固定傷害算「狀態傷害」（可被狀態傷害修正影響） */
   damaging?: boolean;

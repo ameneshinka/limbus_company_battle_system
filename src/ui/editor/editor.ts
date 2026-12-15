@@ -520,11 +520,11 @@ function statusForm(s: StatusDef, p: string, ctx: F.Ctx) {
     builtin ? h('p', { class: 'hint' }, `這是內建狀態「${builtin.name}」的變體，這個內容包裡會用這份設定取代內建的。`) : null,
     h('div', { class: 'grid2' },
       F.text(ctx, o, 'name', p, '名稱', undefined, { required: true }),
-      F.num(ctx, o, 'cap', p, '強度／次數上限', '不填照設定檔', { optional: true }),
+      F.num(ctx, o, 'cap', p, '強度／層數上限', '不填照設定檔', { optional: true }),
       F.select(ctx, o, 'duration', p, '持續', [['turn', '回合結束時移除']], undefined, { optional: true }),
     ),
     h('div', { class: 'grid2' },
-      F.check(ctx, o, 'potencyOnly', p, '只看強度（不計次數）'),
+      F.check(ctx, o, 'potencyOnly', p, '只看強度（不計層數）'),
       F.check(ctx, o, 'damaging', p, '會造成狀態傷害'),
       F.check(ctx, o, 'noStagger', p, '狀態傷害不觸發失衡'),
       F.check(ctx, o, 'onlyBySource', p, '只能被施加者打（獵物標記類）'),
@@ -533,7 +533,7 @@ function statusForm(s: StatusDef, p: string, ctx: F.Ctx) {
     F.text(ctx, o, 'description', p, '說明', '滑鼠移到狀態上時顯示', { multiline: true }),
     h('details', { open: !!(s.mods || s.blocks) }, h('summary', {}, '效果（進階）'),
       F.json(ctx, o, 'mods', p, '數值修正', '例如 {"clashPower":"floor(potency / 3)"}', {}),
-      blocksEditor(o, 'blocks', `${p}.blocks`, '觸發規則（積木）', benv(es.pack!), ctx, { hint: '算式裡用 potency、count 讀這個狀態的強度、次數', defaultHook: 'turnEnd', json: F.json(ctx, o, 'blocks', p, '觸發規則（JSON）') }),
+      blocksEditor(o, 'blocks', `${p}.blocks`, '觸發規則（積木）', benv(es.pack!), ctx, { hint: '算式裡用 potency、count 讀這個狀態的強度、層數', defaultHook: 'turnEnd', json: F.json(ctx, o, 'blocks', p, '觸發規則（JSON）') }),
     ),
   );
 }
