@@ -5,6 +5,7 @@
 import { BUILTIN_STATUSES, EFFECT_LABELS, HOOKS, checkExpr, type Block, type Condition, type ContentPack, type Effect, type Selector } from '../../engine';
 import { h } from '../dom';
 import type { Ctx } from './fields';
+import { CMPS, appendVar, buildScaled, buildSimple, explainExpr, parseScaled, parseSimple, varGroups, type Scaled } from './exprhelp';
 
 type O = Record<string, unknown>;
 type Opt = [string, string];
@@ -54,7 +55,7 @@ function selectEl(value: string | undefined, options: Opt[], on: (v: string) => 
 }
 
 /** 數字或算式：純數字存成數字，其他存成字串 */
-function exprInput(o: O, k: string, ctx: Ctx, opts: { optional?: boolean; placeholder?: string } = {}) {
+function exprInput(o: O, k: string, ctx: Ctx, opts: { optional?: boolean; placeholder?: string; env?: BlockEnv; noPicker?: boolean; noRead?: boolean; scaled?: boolean } = {}) {
   const cur = o[k];
   const bad = cur !== undefined && checkExpr(cur as never);
   const commit = (value: string) => {
@@ -80,7 +81,71 @@ function exprInput(o: O, k: string, ctx: Ctx, opts: { optional?: boolean; placeh
         ctx.changed();
       },
     }),
+    opts.env && !opts.noPicker ? varPicker(opts.env, (id) => { o[k] = appendVar(o[k], id); ctx.changed(); }) : null,
+    opts.env && opts.scaled ? scaledBuilder(o, k, ctx, opts.env) : null,
     bad ? h('span', { class: 'field-error inline' }, bad) : null,
+    !bad && opts.env && !opts.noRead && typeof cur === 'string' ? h('span', { class: 'expr-read' }, `讀作：${explainExpr(cur, opts.env.pack)}`) : null,
+  );
+}
+
+/** 代號下拉選單：選了就呼叫 on(代號) */
+function varPicker(env: BlockEnv, on: (id: string) => void, blank = '＋ 代號…', value?: string) {
+  return h(
+    'select',
+    { class: 'var-pick', title: '從清單挑一個代號放進算式', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) on(v); } },
+    h('option', { value: '', selected: !value }, blank),
+    varGroups(env.pack).map((g) => h('optgroup', { label: g.label }, g.opts.map(([v, l]) => h('option', { value: v, selected: v === value }, l)))),
+  );
+}
+
+/** 「（幾項加總）每 N 點，加 X，最多 Y」用選的組；組好直接寫進算式 */
+function scaledBuilder(o: O, k: string, ctx: Ctx, env: BlockEnv) {
+  const parsed = parseScaled(o[k]);
+  const st: Scaled = parsed ?? { vars: [], per: '1', times: '1', cap: '' };
+  const write = () => { if (st.vars.length) { o[k] = buildScaled(st); ctx.changed(); } };
+  const num = (key: 'per' | 'times' | 'cap', placeholder: string) => h('input', {
+    type: 'number', class: 'short', value: st[key], placeholder,
+    oninput: (e: Event) => { st[key] = (e.target as HTMLInputElement).value; if (st.vars.length) o[k] = buildScaled(st); },
+    onchange: (e: Event) => { st[key] = (e.target as HTMLInputElement).value; write(); },
+  });
+  const rows = st.vars.map((v, i) => h('span', { class: 'scaled-var' },
+    i > 0 ? h('span', {}, '＋') : null,
+    varPicker(env, (nv) => { st.vars[i] = nv; write(); }, '— 挑一項 —', v),
+    st.vars.length > 1 ? h('button', { class: 'small', title: '拿掉這項', onclick: () => { st.vars.splice(i, 1); write(); } }, '×') : null,
+  ));
+  return h(
+    'details',
+    { class: 'scaled', open: !!parsed && typeof o[k] === 'string' },
+    h('summary', {}, '用選的組公式（加總、每幾點、最多）'),
+    h('div', { class: 'scaled-body' },
+      h('div', { class: 'scaled-row' }, h('span', { class: 'bf-l' }, '把'), ...rows,
+        varPicker(env, (nv) => { st.vars.push(nv); write(); }, st.vars.length ? '＋ 再加一項…' : '— 挑要看什麼 —')),
+      h('div', { class: 'scaled-row' },
+        h('span', { class: 'bf-l' }, '每'), num('per', '1'), h('span', { class: 'bf-l' }, '點，算'), num('times', '1'),
+        h('span', { class: 'bf-l' }, '，最多'), num('cap', '不限')),
+      h('span', { class: 'hint' }, '例：目標燒傷強度＋目標流血強度，每 6 點算 1，最多 2'),
+    ),
+  );
+}
+
+/** 「誰的什麼 ≥ 多少」三格下拉，直接組出算式；複雜的算式照樣可以在下面手寫 */
+function simpleCondBuilder(holder: O, key: string, env: BlockEnv, ctx: Ctx) {
+  const cur = holder[key];
+  const parsed = parseSimple(cur);
+  const st = parsed ?? { v: '', op: '>=', n: '1' };
+  const write = () => { if (st.v) { holder[key] = buildSimple(st); ctx.changed(); } };
+  const known = !!parsed && varGroups(env.pack).some((g) => g.opts.some(([v]) => v === parsed.v));
+  return h(
+    'span',
+    { class: 'cond-builder' },
+    varPicker(env, (v) => { st.v = v; write(); }, parsed && !known ? `（${parsed.v}）` : '— 挑要看什麼 —', known ? st.v : undefined),
+    h('select', { onchange: (e: Event) => { st.op = (e.target as HTMLSelectElement).value; write(); } }, CMPS.map(([v, l]) => h('option', { value: v, selected: v === st.op }, l))),
+    h('input', {
+      type: 'number', class: 'short', value: st.n,
+      oninput: (e: Event) => { st.n = (e.target as HTMLInputElement).value; if (st.v) holder[key] = buildSimple(st); },
+      onchange: (e: Event) => { st.n = (e.target as HTMLInputElement).value; write(); },
+    }),
+    !parsed && typeof cur === 'string' && cur.trim() !== '' ? h('span', { class: 'hint' }, '目前是手寫的複雜算式；用上面的選單會整條換掉') : null,
   );
 }
 
@@ -148,7 +213,7 @@ function exprInputNum(o: O, k: string, ctx: Ctx) {
 // ---------- 條件 ----------
 
 export const COND_KINDS: Opt[] = [
-  ['expr', '算式成立（例如 self.sp >= 20）'],
+  ['expr', '數值比較（例如 自己的理智 ≥ 20）'],
   ['hasStatus', '身上有某個狀態'],
   ['statusIs', '觸發的是某個狀態'],
   ['coin', '這枚硬幣是正面／反面'],
@@ -172,7 +237,7 @@ export function newCond(kind: string, env: BlockEnv): Condition {
     case 'hasStatus': return { hasStatus: st, who: 'self' };
     case 'statusIs': return { statusIs: st };
     case 'coin': return { coin: 'heads' };
-    case 'chance': return { chance: 0.5 };
+    case 'chance': return { chance: 50 };
     case 'damageType': return { damageType: 'slash', who: 'target' };
     case 'skillTag': return { skillTag: '', who: 'self' };
     case 'all': return { all: [] };
@@ -189,12 +254,21 @@ export function conditionEditor(holder: O, key: string, env: BlockEnv, ctx: Ctx,
   const top = selectEl(kind, COND_KINDS, (v) => { if (v === '') { if (onBlank) onBlank(); else delete holder[key]; } else holder[key] = newCond(v, env); ctx.changed(); }, blank);
   const body: (Node | null)[] = [];
   if (kind === 'expr') {
-    body.push(exprInput(holder, key, ctx, { placeholder: 'self.sp >= 20' }));
+    body.push(
+      h('span', { class: 'cond-expr' },
+        simpleCondBuilder(holder, key, env, ctx),
+        h('details', { class: 'expr-adv', open: parseSimple(holder[key]) === null && typeof holder[key] === 'string' && (holder[key] as string).trim() !== '' },
+          h('summary', {}, '手寫算式（進階）'),
+          exprInput(holder, key, ctx, { placeholder: 'self.sp >= 20', env, noRead: true }),
+        ),
+        typeof holder[key] === 'string' && !checkExpr(holder[key] as never) ? h('span', { class: 'expr-read' }, `讀作：${explainExpr(holder[key], env.pack)}`) : null,
+      ),
+    );
   } else if (c && typeof c === 'object') {
     const o = c as unknown as O;
     switch (kind) {
       case 'hasStatus':
-        body.push(pick(o, 'who', SIDES, ctx, '自己'), pick(o, 'hasStatus', statusOpts(env), ctx), labeled('強度至少', exprInput(o, 'min', ctx, { optional: true, placeholder: '1' })));
+        body.push(pick(o, 'who', SIDES, ctx, '自己'), pick(o, 'hasStatus', statusOpts(env), ctx), labeled('強度至少', exprInput(o, 'min', ctx, { optional: true, placeholder: '1', env })));
         break;
       case 'statusIs':
         body.push(pick(o, 'statusIs', statusOpts(env), ctx));
@@ -203,7 +277,7 @@ export function conditionEditor(holder: O, key: string, env: BlockEnv, ctx: Ctx,
         body.push(pick(o, 'coin', [['heads', '正面'], ['tails', '反面']], ctx));
         break;
       case 'chance':
-        body.push(labeled('機率（0～1）', exprInput(o, 'chance', ctx, { placeholder: '0.5' })));
+        body.push(labeled('機率（%）', exprInput(o, 'chance', ctx, { placeholder: '50', env })));
         break;
       case 'damageType':
         body.push(pick(o, 'who', SIDES, ctx, '自己'), pick(o, 'damageType', DMG, ctx));
@@ -245,7 +319,7 @@ export const EFFECTS: Record<string, { fields: FieldSpec[]; init: (env: BlockEnv
   swapStatus: { init: () => ({ swapStatus: ['burn', 'bleed'] }), hint: '把前一個狀態的強度和次數搬到後一個', fields: [{ k: 'swapStatus', label: '狀態', kind: 'statusOpt' }, { k: 'to', label: '誰', kind: 'to', def: '自己' }] },
   triggerStatus: { init: () => ({ triggerStatus: 'tremor' }), hint: '讓狀態立刻觸發一次（例如引爆震顫）', fields: [{ k: 'triggerStatus', label: '狀態', kind: 'status' }, { k: 'hook', label: '觸發哪一條', kind: 'hook' }, { k: 'to', label: '誰', kind: 'to', def: '自己' }] },
   power: { init: () => ({ power: 1, kind: 'clash' }), hint: '只影響這次使用的技能', fields: [{ k: 'kind', label: '加在', kind: 'powerKind' }, { k: 'power', label: '加多少', kind: 'expr' }] },
-  coinPower: { init: () => ({ coinPower: 1 }), fields: [{ k: 'coinPower', label: '加多少', kind: 'expr' }] },
+  coinPower: { init: () => ({ coinPower: 1 }), hint: '只加在「這一枚」硬幣，用在擲幣後、命中時這類一枚一枚觸發的時機；要讓整個技能每枚硬幣都加，請改用「威力加減」→「每枚硬幣威力」', fields: [{ k: 'coinPower', label: '加多少', kind: 'expr' }] },
   unbreakable: { init: () => ({ unbreakable: true }), fields: [] },
   fixedDamage: { init: () => ({ fixedDamage: 5, to: 'target' }), fields: [{ k: 'fixedDamage', label: '傷害', kind: 'expr' }, { k: 'to', label: '對誰', kind: 'to', def: '自己' }, { k: 'canStagger', label: '可以觸發失衡', kind: 'check' }] },
   heal: { init: () => ({ heal: 5 }), fields: [{ k: 'heal', label: '回多少', kind: 'expr' }, { k: 'to', label: '誰', kind: 'to', def: '自己' }] },
@@ -274,8 +348,8 @@ export function effectKey(e: Effect): string {
 
 function fieldEl(f: FieldSpec, o: O, env: BlockEnv, ctx: Ctx): HTMLElement {
   switch (f.kind) {
-    case 'expr': return labeled(f.label, exprInput(o, f.k, ctx));
-    case 'exprOpt': return labeled(f.label, exprInput(o, f.k, ctx, { optional: true }));
+    case 'expr': return labeled(f.label, exprInput(o, f.k, ctx, { env, scaled: true }));
+    case 'exprOpt': return labeled(f.label, exprInput(o, f.k, ctx, { optional: true, env, scaled: true }));
     case 'int': return labeled(f.label, exprInputNum(o, f.k, ctx));
     case 'status': return labeled(f.label, pick(o, f.k, statusOpts(env), ctx));
     case 'statusOpt': {

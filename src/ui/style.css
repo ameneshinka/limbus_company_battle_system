@@ -168,3 +168,14 @@ table.grid th, table.grid td { border: 1px solid var(--line); padding: 0.2rem 0.
 .coc-num { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0.2rem 0.6rem 0.2rem 0; }
 .coc-attack { border: 1px solid var(--line); border-radius: 6px; margin: 0.5rem 0; padding: 0.3rem 0.6rem; }
 .coc-result { margin: 0.8rem 0; }
+/* 算式小幫手 */
+.cond-expr { display: inline-flex; flex-direction: column; gap: 0.25rem; }
+.cond-builder { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.var-pick { max-width: 16rem; }
+.expr-adv > summary { font-size: 0.85rem; opacity: 0.75; }
+.expr-read { display: block; font-size: 0.85rem; opacity: 0.75; }
+.scaled { flex-basis: 100%; }
+.scaled > summary { font-size: 0.85rem; opacity: 0.75; }
+.scaled-body { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.3rem 0 0.3rem 0.8rem; border-left: 2px dashed var(--line); }
+.scaled-row, .scaled-var { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.expr { flex-wrap: wrap; }
