@@ -8,7 +8,7 @@ import { Roller, type RollRecord } from './rng';
 import type { BattleState, Ctx } from './state';
 import { canAct, def, defense, makeCtx, skill, unit } from './state';
 import { beginUse, resolveAttack, resolveClash, useSkill } from './combat';
-import { addStatus, expireTurnStatuses, fireAll, releasePending } from './passives';
+import { addStatus, expireTurnStatuses, fireAll, releasePending, setCounter } from './passives';
 import { decksTurnStart, enhance, patternTurnEnd, patternTurnStart, pickCard } from './deck';
 import { applyPendingSets, buildSlots, processRequests, resolveTurn, setPlan, setSlotSpeed, type Plan } from './turn';
 import { applyDamage, staggerTurnEnd } from './damage';
@@ -88,7 +88,7 @@ function apply(ctx: Ctx, a: Action): void {
       }
       for (const id of s.order) {
         const u = unit(s, id);
-        for (const c of u.turnCounters) u.counters[c] = 0;
+        for (const c of u.turnCounters) setCounter(ctx, id, c, 0);
       }
       sanityTurnStart(ctx);
       for (const id of s.order) {

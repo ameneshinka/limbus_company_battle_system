@@ -104,3 +104,31 @@ describe('KP 單機戰鬥（#17）', () => {
     expect(suggestedCocHpLoss(Math.max(0, lost), ses.state.settings)).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('紀錄顯示狀態、計數器、資源的增減', () => {
+  const s = start('watcher', 7).state;
+  const lin = 'lin';
+  const base = { kind: 'status' as const, unit: lin, status: 'bleed' };
+  it('新獲得、增減、消失都寫成一行', () => {
+    expect(describeEvent(s, { ...base, potency: 3, count: 2, prevPotency: 0, prevCount: 0 })).toContain('獲得流血（強度 3、次數 2）');
+    expect(describeEvent(s, { ...base, potency: 3, count: 4, prevPotency: 3, prevCount: 5 })).toContain('流血 次數 5 → 4（-1）（強度 3）');
+    expect(describeEvent(s, { ...base, potency: 5, count: 6, prevPotency: 3, prevCount: 4 })).toContain('流血 強度 3 → 5（+2）、次數 4 → 6（+2）');
+    expect(describeEvent(s, { ...base, potency: 0, count: 0, prevPotency: 3, prevCount: 1 })).toContain('的流血消失（原本強度 3、次數 1）');
+  });
+  it('計數器和資源', () => {
+    expect(describeEvent(s, { kind: 'counterChange', unit: lin, counter: 'hits', from: 1, to: 2 })).toContain('計數器「hits」1 → 2');
+    expect(describeEvent(s, { kind: 'resourceChange', unit: lin, resource: 'ammo', from: 3, to: 2, reason: '「連射」消耗' })).toContain('「ammo」3 → 2（「連射」消耗）');
+  });
+  it('一場真的戰鬥裡，每一筆狀態增減都有一行字', () => {
+    const ses = start('watcher', 7);
+    for (let n = 0; ses.state.result === 'ongoing' && n < 40; n++) autoTurn(ses);
+    let lines = 0;
+    for (let i = 0; i < ses.steps.length; i++)
+      for (const ev of ses.steps[i]!.events)
+        if (ev.kind === 'status' || ev.kind === 'counterChange' || ev.kind === 'resourceChange') {
+          expect(describeEvent(ses.states[i + 1]!, ev)).toBeTruthy();
+          lines++;
+        }
+    expect(lines).toBeGreaterThan(10);
+  });
+});

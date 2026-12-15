@@ -54,6 +54,46 @@ describe('#16 黃金回放', () => {
     });
   }
 
+  it('紀錄完整：只看紀錄裡的增減事件，就能把每個人最後的狀態、計數器、資源算回來', () => {
+    for (const key of Object.keys(SAMPLE_ENCOUNTERS)) {
+      const r = play(key);
+      type Book = { st: Record<string, string>; ct: Record<string, number>; rs: Record<string, number> };
+      const book: Record<string, Book> = {};
+      for (const [id, u] of Object.entries(r.battle.initial.units)) {
+        book[id] = {
+          st: Object.fromEntries(Object.entries(u.statuses).map(([k, v]) => [k, `${v.potency}/${v.count}`])),
+          ct: { ...u.counters },
+          rs: { ...u.resources },
+        };
+      }
+      let changes = 0;
+      for (const e of r.events) {
+        if (e.kind === 'status') {
+          const b = book[e.unit]!;
+          expect(b.st[e.status] ?? '0/0', `${key}：${e.unit} 的 ${e.status} 變動前的數字對不上`).toBe(`${e.prevPotency}/${e.prevCount}`);
+          if (e.potency === 0 && e.count === 0) delete b.st[e.status];
+          else b.st[e.status] = `${e.potency}/${e.count}`;
+          changes++;
+        } else if (e.kind === 'counterChange') {
+          expect(book[e.unit]!.ct[e.counter] ?? 0).toBe(e.from);
+          book[e.unit]!.ct[e.counter] = e.to;
+          changes++;
+        } else if (e.kind === 'resourceChange') {
+          expect(book[e.unit]!.rs[e.resource] ?? 0).toBe(e.from);
+          book[e.unit]!.rs[e.resource] = e.to;
+          changes++;
+        }
+      }
+      expect(changes).toBeGreaterThan(0);
+      for (const [id, u] of Object.entries(r.state.units)) {
+        const zeroless = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== 0));
+        expect(book[id]!.st, `${key}：${id} 的狀態`).toEqual(Object.fromEntries(Object.entries(u.statuses).map(([k, v]) => [k, `${v.potency}/${v.count}`])));
+        expect(zeroless(book[id]!.ct), `${key}：${id} 的計數器`).toEqual(zeroless(u.counters));
+        expect(zeroless(book[id]!.rs), `${key}：${id} 的資源`).toEqual(zeroless(u.resources));
+      }
+    }
+  });
+
   it('千眼觀測者：預知用完變過熱、轉階段、星落固定速度並結束回合', () => {
     const ev = play('watcher').events;
     expect(noted(ev, '眼睛過熱了')).toBe(true);

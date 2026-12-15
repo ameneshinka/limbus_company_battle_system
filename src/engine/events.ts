@@ -22,7 +22,12 @@ export type BattleEvent =
   | { kind: 'turnEnd'; turn: number }
   | { kind: 'battleEnd'; result: 'allyWin' | 'enemyWin' }
   | { kind: 'kpEdit'; unit: string; field: string; from: unknown; to: unknown }
-  | { kind: 'status'; unit: string; status: string; potency: number; count: number }
+  /** 狀態的強度或次數有變（新施加、增減、消失都算）；prev 是變動前，0／0＝原本沒有 */
+  | { kind: 'status'; unit: string; status: string; potency: number; count: number; prevPotency: number; prevCount: number }
+  /** 計數器的值有變 */
+  | { kind: 'counterChange'; unit: string; counter: string; from: number; to: number }
+  /** 資源的值有變 */
+  | { kind: 'resourceChange'; unit: string; resource: string; from: number; to: number; reason?: string }
   | { kind: 'heal'; unit: string; amount: number }
   | { kind: 'flow'; unit: string; effect: string }
   | { kind: 'speed'; slot: string; unit: string; speed: number }

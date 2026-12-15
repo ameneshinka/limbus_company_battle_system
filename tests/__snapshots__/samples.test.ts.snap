@@ -2,7 +2,7 @@
 
 exports[`#16 黃金回放 > 千眼觀測者：固定種子打完一整場，回放結果一致 1`] = `
 {
-  "digest": "316d9815",
+  "digest": "75dcd8ff",
   "hp": {
     "chen": 68,
     "lin": 0,
@@ -18,16 +18,18 @@ exports[`#16 黃金回放 > 千眼觀測者：固定種子打完一整場，回�
     "clashStart": 7,
     "coin": 95,
     "coinBroken": 11,
+    "counterChange": 3,
     "death": 3,
     "fixedDamage": 30,
     "hit": 56,
     "note": 26,
+    "resourceChange": 1,
     "sanity": 11,
     "shield": 4,
     "speed": 60,
     "stagger": 6,
     "staggerRecover": 3,
-    "status": 80,
+    "status": 69,
     "turnEnd": 7,
     "turnStart": 8,
   },
@@ -38,7 +40,7 @@ exports[`#16 黃金回放 > 千眼觀測者：固定種子打完一整場，回�
 
 exports[`#16 黃金回放 > 殘像舞者：固定種子打完一整場，回放結果一致 1`] = `
 {
-  "digest": "7f0a84d2",
+  "digest": "839174be",
   "hp": {
     "chen": 0,
     "dancer": 111,
@@ -54,6 +56,7 @@ exports[`#16 黃金回放 > 殘像舞者：固定種子打完一整場，回放�
     "clashStart": 7,
     "coin": 117,
     "coinBroken": 11,
+    "counterChange": 13,
     "death": 4,
     "evade": 9,
     "fixedDamage": 12,
@@ -64,7 +67,7 @@ exports[`#16 黃金回放 > 殘像舞者：固定種子打完一整場，回放�
     "shield": 3,
     "speed": 67,
     "stagger": 8,
-    "status": 68,
+    "status": 61,
     "turnEnd": 8,
     "turnStart": 9,
   },
@@ -75,7 +78,7 @@ exports[`#16 黃金回放 > 殘像舞者：固定種子打完一整場，回放�
 
 exports[`#16 黃金回放 > 發令官：固定種子打完一整場，回放結果一致 1`] = `
 {
-  "digest": "b5662622",
+  "digest": "4286e1f4",
   "hp": {
     "chen": 39,
     "herald": 0,
@@ -97,12 +100,13 @@ exports[`#16 黃金回放 > 發令官：固定種子打完一整場，回放結�
     "fixedDamage": 8,
     "hit": 55,
     "note": 24,
+    "resourceChange": 10,
     "sanity": 19,
     "shield": 4,
     "speed": 54,
     "stagger": 7,
     "staggerRecover": 1,
-    "status": 66,
+    "status": 57,
     "turnEnd": 5,
     "turnStart": 6,
   },

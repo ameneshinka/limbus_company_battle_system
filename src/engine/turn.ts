@@ -7,7 +7,7 @@ import type { Ctx, BattleState } from './state';
 import { BASE_SET } from './deck';
 import { canAct, def, defense, name, skill, unit } from './state';
 import { beginUse, randomFoe, resolveAttack, resolveClash, useSkill, type SkillUse } from './combat';
-import { canTarget, fire, resolveTargets, type FlowRequest } from './passives';
+import { canTarget, fire, resolveTargets, setResource, type FlowRequest } from './passives';
 import { enhance, pickCard, rebuildDeck, requestPattern, usesPattern } from './deck';
 
 export interface Slot {
@@ -266,7 +266,7 @@ function payCost(ctx: Ctx, uid: string, skillId: string): boolean {
       return false;
     }
   }
-  for (const [k, v] of Object.entries(cost)) u.resources[k] = (u.resources[k] ?? 0) - v;
+  for (const [k, v] of Object.entries(cost)) setResource(ctx, uid, k, (u.resources[k] ?? 0) - v, `「${skill(ctx.s, skillId).name}」消耗`);
   return true;
 }
 

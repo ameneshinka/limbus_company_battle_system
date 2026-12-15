@@ -59,6 +59,34 @@ function statusCap(s: BattleState, d: StatusDef): number {
   return s.settings.status.defaultCap;
 }
 
+/**
+ * 狀態、計數器、資源的所有增減都走這幾個函式，每次有變就記一筆事件，
+ * 戰鬥紀錄才能逐筆顯示（任何狀態都一樣，包括內容包自訂的）。
+ */
+function logStatus(ctx: Ctx, unitId: string, statusId: string, prevPotency: number, prevCount: number): void {
+  const now = unit(ctx.s, unitId).statuses[statusId];
+  const potency = now?.potency ?? 0;
+  const count = now?.count ?? 0;
+  if (potency === prevPotency && count === prevCount) return;
+  ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency, count, prevPotency, prevCount });
+}
+
+/** 設定計數器的值；有變就記一筆 */
+export function setCounter(ctx: Ctx, unitId: string, name: string, value: number): void {
+  const u = unit(ctx.s, unitId);
+  const from = u.counters[name] ?? 0;
+  u.counters[name] = value;
+  if (value !== from) ctx.events.push({ kind: 'counterChange', unit: unitId, counter: name, from, to: value });
+}
+
+/** 設定資源的值；有變就記一筆 */
+export function setResource(ctx: Ctx, unitId: string, name: string, value: number, reason?: string): void {
+  const u = unit(ctx.s, unitId);
+  const from = u.resources[name] ?? 0;
+  u.resources[name] = value;
+  if (value !== from) ctx.events.push({ kind: 'resourceChange', unit: unitId, resource: name, from, to: value, ...(reason ? { reason } : {}) });
+}
+
 /** 施加（或減少）狀態。新施加時：只給強度就次數 1，只給次數就強度 1 */
 export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: number, count: number, source?: string): void {
   const s = ctx.s;
@@ -74,16 +102,23 @@ export function addStatus(ctx: Ctx, unitId: string, statusId: string, potency: n
     const p = Math.min(cap, potency > 0 ? potency : 1);
     const c = d.potencyOnly ? 1 : Math.min(cap, count > 0 ? count : 1);
     u.statuses[statusId] = { potency: p, count: c, ...(source ? { source } : {}) };
-    ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: p, count: c });
+    logStatus(ctx, unitId, statusId, 0, 0);
     fire(ctx, 'statusApplied', { self: unitId, statusId });
     return;
   }
+  const before = { p: cur.potency, c: cur.count };
   if (source) cur.source = source;
   cur.potency = Math.min(cap, cur.potency + potency);
   if (!d.potencyOnly) cur.count = Math.min(cap, cur.count + count);
-  ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: cur.potency, count: cur.count });
+  if (cur.potency <= 0 || cur.count <= 0) {
+    // 減到 0：直接記「消失」這一筆，不另外記一筆 0
+    cur.potency = before.p;
+    cur.count = before.c;
+    removeStatus(ctx, unitId, statusId);
+    return;
+  }
+  logStatus(ctx, unitId, statusId, before.p, before.c);
   if (potency > 0 || count > 0) fire(ctx, 'statusApplied', { self: unitId, statusId });
-  cleanupStatus(ctx, unitId, statusId);
 }
 
 export function setStatus(ctx: Ctx, unitId: string, statusId: string, potency: number | undefined, count: number | undefined): void {
@@ -94,23 +129,25 @@ export function setStatus(ctx: Ctx, unitId: string, statusId: string, potency: n
     return;
   }
   const cap = statusCap(ctx.s, statusDef(ctx.s, statusId));
-  if (potency !== undefined) cur.potency = Math.min(cap, Math.trunc(potency));
-  if (count !== undefined && !statusDef(ctx.s, statusId).potencyOnly) cur.count = Math.min(cap, Math.trunc(count));
-  ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: cur.potency, count: cur.count });
-  cleanupStatus(ctx, unitId, statusId);
+  const nextP = potency !== undefined ? Math.min(cap, Math.trunc(potency)) : cur.potency;
+  const nextC = count !== undefined && !statusDef(ctx.s, statusId).potencyOnly ? Math.min(cap, Math.trunc(count)) : cur.count;
+  if (nextP <= 0 || nextC <= 0) {
+    removeStatus(ctx, unitId, statusId);
+    return;
+  }
+  const before = { p: cur.potency, c: cur.count };
+  cur.potency = nextP;
+  cur.count = nextC;
+  logStatus(ctx, unitId, statusId, before.p, before.c);
 }
 
 export function removeStatus(ctx: Ctx, unitId: string, statusId: string): void {
   const u = unit(ctx.s, unitId);
-  if (!u.statuses[statusId]) return;
+  const cur = u.statuses[statusId];
+  if (!cur) return;
   delete u.statuses[statusId];
-  ctx.events.push({ kind: 'status', unit: unitId, status: statusId, potency: 0, count: 0 });
+  logStatus(ctx, unitId, statusId, cur.potency, cur.count);
   fire(ctx, 'statusZero', { self: unitId, statusId });
-}
-
-function cleanupStatus(ctx: Ctx, unitId: string, statusId: string): void {
-  const cur = unit(ctx.s, unitId).statuses[statusId];
-  if (cur && (cur.potency <= 0 || cur.count <= 0)) removeStatus(ctx, unitId, statusId);
 }
 
 /** 預約下回合發放 */
@@ -415,7 +452,7 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
       if (!st) continue;
       const { potency, count } = st;
       delete unit(s, id).statuses[from];
-      ctx.events.push({ kind: 'status', unit: id, status: from, potency: 0, count: 0 });
+      logStatus(ctx, id, from, potency, count);
       addStatus(ctx, id, into, potency, count);
     }
   } else if ('triggerStatus' in e) {
@@ -481,7 +518,7 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
   } else if ('counter' in e) {
     const u = unit(s, scope.self);
     const cur = u.counters[e.counter] ?? 0;
-    u.counters[e.counter] = e.set !== undefined ? v(e.set) : cur + (e.add !== undefined ? v(e.add) : 1);
+    setCounter(ctx, scope.self, e.counter, e.set !== undefined ? v(e.set) : cur + (e.add !== undefined ? v(e.add) : 1));
     if (e.scope === 'turn' && !u.turnCounters.includes(e.counter)) u.turnCounters.push(e.counter);
   } else if ('resource' in e) {
     for (const id of to(e.to)) {
@@ -489,7 +526,7 @@ function runEffect(ctx: Ctx, e: Effect, scope: HookScope, binding: Binding): voi
       const cur = u.resources[e.resource] ?? 0;
       let next = e.set !== undefined ? v(e.set) : cur + v(e.add ?? 1);
       if (e.max !== undefined) next = Math.min(v(e.max), next);
-      u.resources[e.resource] = Math.max(0, Math.floor(next));
+      setResource(ctx, id, e.resource, Math.max(0, Math.floor(next)));
     }
   } else if ('note' in e) {
     ctx.events.push({ kind: 'note', text: `${name(s, scope.self)}：${e.note}` });

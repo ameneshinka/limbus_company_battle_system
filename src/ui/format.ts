@@ -104,8 +104,11 @@ export function describeEvent(s: BattleState, e: BattleEvent): string | null {
     case 'kpEdit':
       return null;
     case 'status':
-      if (e.potency === 0 && e.count === 0) return `　${n(e.unit)} 的${statusName(s, e.status)}消失`;
-      return `　${n(e.unit)} ${statusName(s, e.status)} ${e.potency}／${e.count}`;
+      return describeStatusChange(s, e);
+    case 'counterChange':
+      return `　${n(e.unit)} 的計數器「${e.counter}」${e.from} → ${e.to}`;
+    case 'resourceChange':
+      return `　${n(e.unit)} 的「${e.resource}」${e.from} → ${e.to}${e.reason ? `（${e.reason}）` : ''}`;
     case 'heal':
       return `　${n(e.unit)} 回復 ${e.amount} 血量`;
     case 'flow':
@@ -115,4 +118,20 @@ export function describeEvent(s: BattleState, e: BattleEvent): string | null {
     case 'note':
       return `　${e.text}`;
   }
+}
+
+/** 狀態增減 → 一行字：只寫有變的那一項，沒變的放括號裡參考 */
+export function describeStatusChange(s: BattleState, e: Extract<BattleEvent, { kind: 'status' }>): string {
+  const who = unitName(s, e.unit);
+  const name = statusName(s, e.status);
+  const onlyPotency = !!s.statusDefs[e.status]?.potencyOnly;
+  const amount = (p: number, c: number) => (onlyPotency ? `強度 ${p}` : `強度 ${p}、次數 ${c}`);
+  if (e.prevPotency === 0 && e.prevCount === 0) return `　${who} 獲得${name}（${amount(e.potency, e.count)}）`;
+  if (e.potency === 0 && e.count === 0) return `　${who} 的${name}消失（原本${amount(e.prevPotency, e.prevCount)}）`;
+  const arrow = (a: number, b: number) => `${a} → ${b}（${b >= a ? '+' : ''}${b - a}）`;
+  const changed: string[] = [];
+  const same: string[] = [];
+  (e.potency !== e.prevPotency ? changed : same).push(e.potency !== e.prevPotency ? `強度 ${arrow(e.prevPotency, e.potency)}` : `強度 ${e.potency}`);
+  if (!onlyPotency) (e.count !== e.prevCount ? changed : same).push(e.count !== e.prevCount ? `次數 ${arrow(e.prevCount, e.count)}` : `次數 ${e.count}`);
+  return `　${who} ${name} ${changed.join('、')}${same.length ? `（${same.join('、')}）` : ''}`;
 }
