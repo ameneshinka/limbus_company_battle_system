@@ -26,15 +26,19 @@ function setOrDelete(o: O, k: string, v: unknown) {
 }
 
 export function text(ctx: Ctx, o: O, k: string, path: string, label: string, hint?: string, opts: { required?: boolean; multiline?: boolean } = {}) {
-  const on = (e: Event) => {
+  // 打字時先存進資料但不重畫（游標才不會跑掉），離開欄位時再重畫、檢查
+  const commit = (e: Event) => {
     const v = (e.target as HTMLInputElement).value;
     if (opts.required) o[k] = v;
     else setOrDelete(o, k, v);
+  };
+  const on = (e: Event) => {
+    commit(e);
     ctx.changed();
   };
   const input = opts.multiline
-    ? h('textarea', { class: 'short-area', value: (o[k] as string) ?? '', onchange: on })
-    : h('input', { type: 'text', value: (o[k] as string) ?? '', onchange: on });
+    ? h('textarea', { class: 'short-area', value: (o[k] as string) ?? '', oninput: commit, onchange: on })
+    : h('input', { type: 'text', value: (o[k] as string) ?? '', oninput: commit, onchange: on });
   return wrap(label, hint, input, ctx, `${path}.${k}`);
 }
 
@@ -49,6 +53,11 @@ export function num(ctx: Ctx, o: O, k: string, path: string, label: string, hint
       step: opts.step ?? '1',
       value: v === undefined || v === null ? '' : String(v),
       placeholder: opts.optional ? '不填' : '',
+      oninput: (e: Event) => {
+        const raw = (e.target as HTMLInputElement).value;
+        if (raw === '' && opts.optional) delete o[k];
+        else if (raw !== '') o[k] = Number(raw);
+      },
       onchange: (e: Event) => {
         const raw = (e.target as HTMLInputElement).value;
         if (raw === '' && opts.optional) delete o[k];

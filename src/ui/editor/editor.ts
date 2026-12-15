@@ -47,16 +47,27 @@ const DMG: [string, string][] = [['slash', '斬擊'], ['pierce', '突刺'], ['bl
 
 // 打完字直接點按鈕時，欄位先觸發 change → 畫面重畫 → 按鈕被換掉、那一下點擊就不見了。
 // 所以滑鼠按著的時候先不重畫，等點擊跑完再畫。
+// 點的是下拉選單時，選單打開期間也不能重畫（會把打開的選單換掉），等選好或離開再畫。
 let pointerHeld = false;
 let pendingRender: (() => void) | null = null;
+const flushPending = () => {
+  const r = pendingRender;
+  pendingRender = null;
+  r?.();
+};
 if (typeof document !== 'undefined') {
-  document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+  let heldOn: EventTarget | null = null;
+  document.addEventListener('pointerdown', (e) => { pointerHeld = true; heldOn = e.target; }, true);
   document.addEventListener('pointerup', () => {
+    const target = heldOn;
     setTimeout(() => {
       pointerHeld = false;
-      const r = pendingRender;
-      pendingRender = null;
-      r?.();
+      if (pendingRender && target instanceof HTMLSelectElement && target.isConnected) {
+        // 選了選項會觸發 change 自己重畫；沒選就在離開選單時補畫
+        target.addEventListener('blur', flushPending, { once: true });
+        return;
+      }
+      flushPending();
     }, 0);
   }, true);
 }

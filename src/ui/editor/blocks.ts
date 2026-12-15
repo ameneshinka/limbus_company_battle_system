@@ -57,6 +57,13 @@ function selectEl(value: string | undefined, options: Opt[], on: (v: string) => 
 function exprInput(o: O, k: string, ctx: Ctx, opts: { optional?: boolean; placeholder?: string } = {}) {
   const cur = o[k];
   const bad = cur !== undefined && checkExpr(cur as never);
+  const commit = (value: string) => {
+    const raw = value.trim();
+    if (raw === '') {
+      if (opts.optional) delete o[k];
+      else o[k] = 0;
+    } else o[k] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+  };
   return h(
     'span',
     { class: 'expr' },
@@ -66,12 +73,10 @@ function exprInput(o: O, k: string, ctx: Ctx, opts: { optional?: boolean; placeh
       value: cur === undefined ? '' : String(cur),
       placeholder: opts.placeholder ?? (opts.optional ? '不填' : '數字或算式'),
       spellcheck: false,
+      // 打字時就先存進資料（不重畫，免得游標跑掉）；離開欄位時再重畫、檢查
+      oninput: (e: Event) => commit((e.target as HTMLInputElement).value),
       onchange: (e: Event) => {
-        const raw = (e.target as HTMLInputElement).value.trim();
-        if (raw === '') {
-          if (opts.optional) delete o[k];
-          else o[k] = 0;
-        } else o[k] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+        commit((e.target as HTMLInputElement).value);
         ctx.changed();
       },
     }),
@@ -88,7 +93,8 @@ function checkbox(o: O, k: string, label: string, ctx: Ctx) {
 }
 
 function textIn(o: O, k: string, ctx: Ctx, placeholder = '') {
-  return h('input', { type: 'text', value: (o[k] as string) ?? '', placeholder, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === '') delete o[k]; else o[k] = v; ctx.changed(); } });
+  const commit = (v: string) => { if (v === '') delete o[k]; else o[k] = v; };
+  return h('input', { type: 'text', value: (o[k] as string) ?? '', placeholder, oninput: (e: Event) => commit((e.target as HTMLInputElement).value), onchange: (e: Event) => { commit((e.target as HTMLInputElement).value); ctx.changed(); } });
 }
 
 function pick(o: O, k: string, options: Opt[], ctx: Ctx, blank?: string) {
@@ -135,7 +141,8 @@ export function selectorEditor(holder: O, key: string, env: BlockEnv, ctx: Ctx, 
 }
 
 function exprInputNum(o: O, k: string, ctx: Ctx) {
-  return h('input', { type: 'number', class: 'short', value: o[k] === undefined ? '' : String(o[k]), placeholder: '1', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === '') delete o[k]; else o[k] = Number(v); ctx.changed(); } });
+  const commit = (v: string) => { if (v === '') delete o[k]; else o[k] = Number(v); };
+  return h('input', { type: 'number', class: 'short', value: o[k] === undefined ? '' : String(o[k]), placeholder: '1', oninput: (e: Event) => commit((e.target as HTMLInputElement).value), onchange: (e: Event) => { commit((e.target as HTMLInputElement).value); ctx.changed(); } });
 }
 
 // ---------- 條件 ----------
@@ -333,14 +340,15 @@ function blockCard(arr: Block[], i: number, path: string, env: BlockEnv, ctx: Ct
   const o = b as unknown as O;
   const lim = (b.limit ?? {}) as O;
   const setLimit = () => { if (lim.perTurn === undefined && lim.perBattle === undefined) delete o.limit; else o.limit = lim; };
-  const limitNum = (k: string, label: string) => labeled(label, h('input', { type: 'number', class: 'short', min: 1, value: lim[k] === undefined ? '' : String(lim[k]), placeholder: '不限', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === '') delete lim[k]; else lim[k] = Number(v); setLimit(); ctx.changed(); } }));
+  const limitNum = (k: string, label: string) => labeled(label, h('input', { type: 'number', class: 'short', min: 1, value: lim[k] === undefined ? '' : String(lim[k]), placeholder: '不限', oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === '') delete lim[k]; else lim[k] = Number(v); setLimit(); }, onchange: () => ctx.changed() }));
   const mine = ctx.errors.filter((e) => e.path === `${path}[${i}]` || e.path.startsWith(`${path}[${i}].`) || e.path.startsWith(`${path}[${i}][`));
   const hooks = opts.hooks ?? hookOpts();
+  const setName = (v: string) => { if (v) b.name = v; else delete b.name; };
   return h(
     'div',
     { class: `block-card ${mine.length ? 'has-error' : ''}` },
     h('div', { class: 'block-head' },
-      h('input', { type: 'text', class: 'block-name', value: b.name ?? '', placeholder: `第 ${i + 1} 條（可以取名字）`, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v) b.name = v; else delete b.name; ctx.changed(); } }),
+      h('input', { type: 'text', class: 'block-name', value: b.name ?? '', placeholder: `第 ${i + 1} 條（可以取名字）`, oninput: (e: Event) => setName((e.target as HTMLInputElement).value), onchange: (e: Event) => { setName((e.target as HTMLInputElement).value); ctx.changed(); } }),
       h('span', { class: 'row-btns' },
         h('button', { class: 'small', disabled: i === 0, onclick: () => { [arr[i - 1], arr[i]] = [arr[i]!, arr[i - 1]!]; ctx.changed(); } }, '↑'),
         h('button', { class: 'small', disabled: i === arr.length - 1, onclick: () => { [arr[i + 1], arr[i]] = [arr[i]!, arr[i + 1]!]; ctx.changed(); } }, '↓'),
