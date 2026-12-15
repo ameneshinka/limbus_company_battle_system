@@ -104,7 +104,7 @@ export function renderBattle(root: HTMLElement, ses: Session, leave: () => void)
       ...Object.entries(u.resources).map(([k, v]) => `${k} ${v}`),
       ...Object.entries(u.counters).filter(([, v]) => v !== 0).map(([k, v]) => `計數 ${k} ${v}`),
       ...(s.activeSets[id]?.filter((x) => x !== '@base').map((x) => `技能組 ${s.skillSets[x]?.name ?? x}`) ?? []),
-      ...(s.patterns[id] ? [`輪替 ${s.patterns[id]!.name}`] : []),
+      ...(s.patterns[id] ? [patternLabel(s, id)] : []),
     ];
     return h(
       'div',
@@ -145,6 +145,12 @@ export function renderBattle(root: HTMLElement, ses: Session, leave: () => void)
       h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => act({ type: 'kpSet', unit: id, field: 'dead', value: !u.dead }) }, u.dead ? '復活' : '直接判定倒下')),
     );
   }
+}
+
+function patternLabel(s: BattleState, id: string): string {
+  const p = s.patterns[id]!;
+  const rows = def(s, id).patterns?.[p.name] ?? [];
+  return `輪替清單「${p.name}」第 ${rows.length ? (p.index % rows.length) + 1 : 1}／${rows.length} 列`;
 }
 
 // ---------- 排技能 ----------
@@ -255,8 +261,8 @@ function logBlock(ses: Session, rerender: () => void) {
     const rolls = stepv.rolls;
     items.push(
       h(
-        'li',
-        { class: entry.action.type === 'resolveTurn' ? 'resolve' : '' },
+        'div',
+        { class: `log-item ${entry.action.type === 'resolveTurn' ? 'resolve' : ''}` },
         h('div', { class: 'log-action' }, `${i + 1}. ${describeAction(before, entry.action)}`),
         lines.length ? h('pre', { class: 'log-lines' }, lines.join('\n')) : null,
         rolls.length
@@ -299,7 +305,7 @@ function logBlock(ses: Session, rerender: () => void) {
     { class: 'card log' },
     h('h2', {}, '戰鬥紀錄（新的在上面）'),
     total > 40 ? h('button', { class: 'small', onclick: () => { vs.showAllLog = !vs.showAllLog; rerender(); } }, vs.showAllLog ? '只看最近 40 步' : `顯示全部 ${total} 步`) : null,
-    h('ol', { class: 'log-list', reversed: true }, items),
+    h('div', { class: 'log-list' }, items),
   );
 }
 
