@@ -38,7 +38,7 @@ function showEditor(): void {
 async function openRoom(link: RoomLink): Promise<void> {
   app.replaceChildren(h('p', {}, '連線中…'));
   try {
-    const be = await connect();
+    const be = await connect('kp' in link ? 'kp' : 'pl');
     if ('kp' in link) {
       const r = await KpRoom.join(be, link.room, link.kp);
       adoptRoom(r);

@@ -10,8 +10,8 @@ let error = '';
 let redraw: () => void = () => {};
 
 /** 測試可以換掉；正式上線時第一次用到才載入 Firebase */
-export let connect: () => Promise<Backend> = async () => (await import('../net/firebase')).connectFirebase();
-export function setConnect(f: () => Promise<Backend>): void {
+export let connect: (role?: 'kp' | 'pl') => Promise<Backend> = async (role = 'kp') => (await import('../net/firebase')).connectFirebase(role);
+export function setConnect(f: (role?: 'kp' | 'pl') => Promise<Backend>): void {
   connect = f;
 }
 

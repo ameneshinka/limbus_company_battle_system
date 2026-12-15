@@ -6,7 +6,10 @@ import { get, getDatabase, onValue, ref, set, type Database } from 'firebase/dat
 import type { Backend } from './backend';
 import { FIREBASE_CONFIG } from './config';
 
-let app: FirebaseApp | null = null;
+const apps: Partial<Record<Role, FirebaseApp>> = {};
+
+/** KP 和 PL 用不同的登入身分：同一台電腦開 PL 連結測試時，也會被當成另一個人（權限才分得開） */
+export type Role = 'kp' | 'pl';
 
 class FirebaseBackend implements Backend {
   constructor(
@@ -39,8 +42,8 @@ function explain(e: unknown): Error {
   return new Error(`連不上 Firebase：${(e as Error).message}`);
 }
 
-export async function connectFirebase(): Promise<Backend> {
-  app ??= initializeApp(FIREBASE_CONFIG);
+export async function connectFirebase(role: Role = 'kp'): Promise<Backend> {
+  const app = (apps[role] ??= role === 'kp' ? initializeApp(FIREBASE_CONFIG) : initializeApp(FIREBASE_CONFIG, 'pl'));
   const auth = getAuth(app);
   const user = await new Promise<User | null>((resolve) => {
     const off = onAuthStateChanged(auth, (u) => {
