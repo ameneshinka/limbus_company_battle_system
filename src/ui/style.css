@@ -1,0 +1,7 @@
+:root { font-family: system-ui, "Noto Sans TC", sans-serif; color-scheme: light dark; line-height: 1.6; }
+body { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+h1 { margin-bottom: 0; }
+.sub { opacity: 0.7; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: 0.2rem 0.8rem 0.2rem 0; vertical-align: top; }
+ol { padding-left: 1.4rem; }
