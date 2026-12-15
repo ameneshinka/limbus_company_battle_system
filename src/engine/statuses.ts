@@ -27,7 +27,7 @@ export const BUILTIN_STATUSES: StatusDef[] = [
     name: '流血',
     damaging: true,
     noStagger: true,
-    description: '自己擲攻擊硬幣時受到＝強度的固定傷害，次數 −1；不會觸發失衡',
+    description: '自己用攻擊技能擲硬幣時（拚點每輪一次、攻擊每枚一次）受到＝強度的固定傷害，次數 −1；不會觸發失衡',
     blocks: [{ on: 'coinFlip', do: [{ fixedDamage: 'potency', to: 'self' }, { status: 'bleed', count: -1, to: 'self' }] }],
   },
   {

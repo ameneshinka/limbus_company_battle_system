@@ -28,6 +28,8 @@ export interface SkillUse {
   coins: CoinSlot[];
   damageType?: DamageType;
   traits: SkillTraits;
+  /** 防禦技能（防守、閃避、反擊）：擲硬幣不算「攻擊擲幣」，不觸發流血 */
+  defenseSkill?: boolean;
   /** 被動或技能效果給的額外威力（只對這次使用有效） */
   extra: Record<PowerKind, number>;
 }
@@ -41,6 +43,7 @@ export function useSkill(ctx: Ctx, unitId: string, sk: AttackSkill | DefenseSkil
     coins: sk.coins.map((coin, index) => ({ coin, index, status: 'active' as CoinStatus })),
     ...(sk.damageType ? { damageType: sk.damageType } : {}),
     traits: 'traits' in sk && sk.traits ? sk.traits : {},
+    ...('kind' in sk ? { defenseSkill: true } : {}),
     extra: { base: 0, coin: 0, clash: 0, final: 0 },
   };
 }
@@ -117,6 +120,14 @@ export function resolveClash(ctx: Ctx, a: SkillUse, b: SkillUse): ClashResult {
     if (clashCount >= s.settings.clash.maxExchanges) {
       ctx.events.push({ kind: 'note', text: `拚點超過 ${s.settings.clash.maxExchanges} 次仍未分勝負，判先出手方勝，請 KP 確認` });
       for (const c of b.coins) if (c.status === 'active') c.status = 'broken';
+      break;
+    }
+    // 流血之類「擲攻擊硬幣時」的效果：拚點每擲一輪，雙方各觸發一次（原作：輸、平手也算）
+    fire(ctx, 'coinFlip', scopeOf(a, b, { clashCount: clashCount + 1 }));
+    fire(ctx, 'coinFlip', scopeOf(b, a, { clashCount: clashCount + 1 }));
+    if (unit(s, a.unit).dead || unit(s, b.unit).dead) {
+      // 被流血打倒：倒下的一方剩下的硬幣全碎，拚點結束
+      for (const u of [a, b]) if (unit(s, u.unit).dead) for (const c of u.coins) if (c.status === 'active') c.status = 'broken';
       break;
     }
     const pa = clashPower(ctx, a, b.unit);
@@ -209,8 +220,8 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
     const dtype = entry?.damageType ?? use.damageType;
     const am = modsOf(s, use.unit);
     const base = use.basePower + am.basePower + use.extra.base;
-    // 流血之類「擲攻擊硬幣時」的效果
-    fire(ctx, 'coinFlip', { self: use.unit, target: tid, use, coin: slot, clashCount });
+    // 流血之類「擲攻擊硬幣時」的效果（防禦技能的反擊不算）
+    if (!use.defenseSkill) fire(ctx, 'coinFlip', { self: use.unit, target: tid, use, coin: slot, clashCount });
     if (atk.dead) break;
     const heads = flip(ctx, use, slot, '攻擊');
     const coinExtra = { power: 0 };

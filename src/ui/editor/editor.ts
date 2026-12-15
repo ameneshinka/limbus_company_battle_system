@@ -39,8 +39,36 @@ function saveDraft() {
 
 const DMG: [string, string][] = [['slash', '斬擊'], ['pierce', '突刺'], ['blunt', '打擊']];
 
+// 打完字直接點按鈕時，欄位先觸發 change → 畫面重畫 → 按鈕被換掉、那一下點擊就不見了。
+// 所以滑鼠按著的時候先不重畫，等點擊跑完再畫。
+let pointerHeld = false;
+let pendingRender: (() => void) | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+  document.addEventListener('pointerup', () => {
+    setTimeout(() => {
+      pointerHeld = false;
+      const r = pendingRender;
+      pendingRender = null;
+      r?.();
+    }, 0);
+  }, true);
+}
+
+/** 重畫後把游標放回同一個位置的欄位（用 Tab 跳欄時不會跳回頁首） */
+function keepFocus(root: HTMLElement, draw: () => void) {
+  const sel = 'input, select, textarea, button';
+  const active = document.activeElement;
+  const idx = active && root.contains(active) ? Array.prototype.indexOf.call(root.querySelectorAll(sel), active) : -1;
+  draw();
+  if (idx >= 0) (root.querySelectorAll(sel)[idx] as HTMLElement | undefined)?.focus({ preventScroll: true });
+}
+
 export function renderEditor(root: HTMLElement, nav: { toSetup: (pack?: ContentPack) => void }): void {
-  const rerender = () => renderEditor(root, nav);
+  const rerender = () => {
+    pendingRender = null;
+    renderEditor(root, nav);
+  };
   const header = h(
     'header',
     { class: 'top' },
@@ -60,7 +88,8 @@ export function renderEditor(root: HTMLElement, nav: { toSetup: (pack?: ContentP
     changed: () => {
       es.message = '';
       saveDraft();
-      rerender();
+      if (pointerHeld) pendingRender = rerender;
+      else keepFocus(root, rerender);
     },
   };
 

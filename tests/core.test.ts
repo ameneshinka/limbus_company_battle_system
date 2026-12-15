@@ -490,6 +490,18 @@ describe('#10 防禦技能', () => {
     expect(state.units.a!.hp).toBe(191);
   });
 
+  it('反擊用的是防禦技能，擲硬幣不會觸發流血', () => {
+    const { battle } = mk([counter]);
+    const b = run(battle, { type: 'turnStart' }, { type: 'addStatus', unit: 'e1', status: 'bleed', potency: 3, count: 5 }, { type: 'armDefense', unit: 'e1', defense: 'e1.counter' }, [
+      { type: 'attack', attacker: 'a', skill: 'a.s', target: 'e1' },
+      [0, 0, 0, 0],
+    ]);
+    const { state, events } = last(b);
+    expect(events.find((e) => e.kind === 'counter')).toBeTruthy();
+    expect(events.filter((e) => e.kind === 'fixedDamage')).toHaveLength(0);
+    expect(state.units.e1!.statuses.bleed).toMatchObject({ potency: 3, count: 5 });
+  });
+
   it('無法被防禦的技能不觸發對方的防禦技能', () => {
     const { battle } = arena(
       [dummy('a', { side: 'ally', skills: ['a.s'] }), dummy('e1', { defenses: [evade.id] })],

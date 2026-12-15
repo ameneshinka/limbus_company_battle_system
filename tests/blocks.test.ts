@@ -53,11 +53,13 @@ describe('#11 被動積木', () => {
   });
 
   it('同一條積木每回合最多觸發 2 次，下回合重算', () => {
-    const b = world([ally('a', { sanity: { enabled: true, start: 15 }, passives: [bleedOnWin] }), dummy('b')], skills);
+    // 用燒傷（回合結束才觸發）來數次數；流血會在 b 拚點擲幣時自己扣掉，不好數
+    const burnOnWin: Block = { ...bleedOnWin, do: [{ status: 'burn', potency: 2, count: 1, to: 'target' }] };
+    const b = world([ally('a', { sanity: { enabled: true, start: 15 }, passives: [burnOnWin] }), dummy('b')], skills);
     const three = run(b, T, [clashAB, [1, 0, 1]], [clashAB, [1, 0, 1]], [clashAB, [1, 0, 1]]);
-    expect(last(three).state.units.b!.statuses.bleed).toMatchObject({ potency: 4, count: 2 });
+    expect(last(three).state.units.b!.statuses.burn).toMatchObject({ potency: 4, count: 2 });
     const next = run(three, E, T, [clashAB, [1, 0, 1]]);
-    expect(last(next).state.units.b!.statuses.bleed!.potency).toBe(6);
+    expect(last(next).state.units.b!.statuses.burn!.potency).toBe(6);
   });
 
   it('每場一次', () => {
@@ -257,6 +259,24 @@ describe('#12 內建狀態', () => {
     expect(state.units.a!.hp).toBe(200 - 8);
     expect(state.units.a!.statuses.bleed).toMatchObject({ potency: 4, count: 1 });
     expect(state.units.a!.staggerLevel).toBe(0);
+  });
+
+  it('流血：拚點每擲一輪雙方各扣一次，輸家也會扣', () => {
+    // a 5+[2,2] 對 b 1+[1]：第 1 輪 a 贏，b 的唯一硬幣碎 → 拚點只有 1 輪，接著 a 擲 2 枚攻擊
+    const b = two({ staggerThresholds: [] }, { staggerThresholds: [] });
+    const { state, events } = last(run(b, T, st('a', 'bleed', 2, 5), st('b', 'bleed', 3, 5), [clashAB, [1, 1, 0, 1, 1]]));
+    expect(state.units.b!.statuses.bleed).toMatchObject({ potency: 3, count: 4 });
+    expect(state.units.a!.statuses.bleed).toMatchObject({ potency: 2, count: 2 });
+    expect(state.units.a!.hp).toBe(200 - 2 * 3);
+    const bleeds = events.filter((e) => e.kind === 'fixedDamage' && e.source === '流血');
+    expect(bleeds).toHaveLength(4);
+  });
+
+  it('流血可以在拚點中把人打倒，拚點就此結束', () => {
+    const b = two({}, { maxHp: 3 });
+    const { state, events } = last(run(b, T, st('b', 'bleed', 5, 5), [clashAB, [1, 1, 0]]));
+    expect(state.units.b!.dead).toBe(true);
+    expect(events.some((e) => e.kind === 'clashExchange')).toBe(false);
   });
 
   it('破裂：被擊中時受傷', () => {
