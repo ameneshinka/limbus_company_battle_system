@@ -244,6 +244,23 @@ export function validatePack(input: unknown): PackError[] {
         checkBlocks(k.passives, `${p}.passives`, err, env);
       });
   }
+  if (pack.encounters !== undefined) {
+    const unitIds = new Set(Array.isArray(pack.units) ? pack.units.filter(isObj).map((u) => u.id).filter(isStr) : []);
+    const encIds = new Set<string>();
+    if (!Array.isArray(pack.encounters)) err('encounters', 'encounters（關卡）要是清單');
+    else
+      pack.encounters.forEach((e: unknown, i) => {
+        const p = `encounters[${i}]`;
+        if (!isObj(e)) return err(p, '關卡要是一個物件');
+        if (!isStr(e.id) || e.id === '') err(`${p}.id`, '關卡缺少 id');
+        else if (encIds.has(e.id)) err(`${p}.id`, `關卡 id「${e.id}」重複了`);
+        else encIds.add(e.id);
+        if (!isStr(e.name)) err(`${p}.name`, '關卡缺少名稱');
+        if (!Array.isArray(e.enemies) || e.enemies.length === 0) err(`${p}.enemies`, '關卡至少要有一個敵人');
+        else e.enemies.forEach((id: unknown, j) => (!isStr(id) || !unitIds.has(id)) && err(`${p}.enemies[${j}]`, `關卡引用了不存在的單位「${String(id)}」`));
+        if (e.allies !== undefined && Array.isArray(e.allies)) e.allies.forEach((id: unknown, j) => (!isStr(id) || !unitIds.has(id)) && err(`${p}.allies[${j}]`, `關卡引用了不存在的單位「${String(id)}」`));
+      });
+  }
 
   return errors;
 }

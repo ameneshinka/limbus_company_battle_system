@@ -355,6 +355,12 @@ const dancerDefenses: DefenseSkill[] = [{ id: 'd.sidestep', name: '錯步', kind
 
 // ---------- 打包 ----------
 
+const encounters = [
+  { id: 'watcher', name: '千眼觀測者', description: '預知之眼型：預知與過熱互換，第二階段每三回合放一次全體大招', enemies: ['watcher'], allies: investigators.map((u) => u.id) },
+  { id: 'herald', name: '發令官', description: '指令標記型：標記獵物、強制目標，手下會裝填彈藥', enemies: ['herald', 'soldier1', 'soldier2'], allies: investigators.map((u) => u.id) },
+  { id: 'dancer', name: '殘像舞者', description: '殘影累積型：閃避後反擊、硬幣隨機換舞具', enemies: ['dancer'], allies: investigators.map((u) => u.id) },
+];
+
 export const SAMPLE_PACK: ContentPack = {
   meta: { name: '範例：三個原創首領', version: '1' },
   skills: [...pcSkills, ...watcherSkills, ...heraldSkills, ...dancerSkills],
@@ -362,13 +368,10 @@ export const SAMPLE_PACK: ContentPack = {
   units: [...investigators, watcher, herald, soldier(1), soldier(2), dancer],
   statuses,
   skillSets: [{ id: 'encore', name: '安可', skills: ['d.finisher'] }],
+  encounters,
 };
 
 /** 三場範例戰鬥：每場出場的敵人 */
-export const SAMPLE_ENCOUNTERS: Record<string, { name: string; enemies: string[] }> = {
-  watcher: { name: '千眼觀測者', enemies: ['watcher'] },
-  herald: { name: '發令官', enemies: ['herald', 'soldier1', 'soldier2'] },
-  dancer: { name: '殘像舞者', enemies: ['dancer'] },
-};
+export const SAMPLE_ENCOUNTERS: Record<string, { name: string; enemies: string[] }> = Object.fromEntries(encounters.map((e) => [e.id, e]));
 
 export const SAMPLE_PCS = investigators.map((u) => u.id);

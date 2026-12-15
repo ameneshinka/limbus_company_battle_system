@@ -320,4 +320,16 @@ export interface ContentPack {
   statuses?: StatusDef[];
   /** 技能組（轉階段用） */
   skillSets?: SkillSet[];
+  /** 關卡：每場要出場的敵人 */
+  encounters?: Encounter[];
+}
+
+export interface Encounter {
+  id: string;
+  name: string;
+  description?: string;
+  /** 出場敵人的單位 id（依順序） */
+  enemies: string[];
+  /** 建議的 PL 單位 id（KP 開戰時可以改） */
+  allies?: string[];
 }

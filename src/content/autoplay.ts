@@ -6,6 +6,7 @@
 import {
   DEFAULT_SETTINGS,
   canTarget,
+  convertPc,
   createBattleState,
   def,
   mergeSettings,
@@ -18,6 +19,7 @@ import {
   type BattleEvent,
   type BattleState,
   type ContentPack,
+  type PcEntry,
   type Plan,
 } from '../engine';
 
@@ -26,6 +28,19 @@ export interface AutoResult {
   state: BattleState;
   events: BattleEvent[];
   turns: number;
+}
+
+/** 把匯入的 COC 角卡換算後加進內容包（回傳新的內容包，不改原本的） */
+export function withCocPcs(pack: ContentPack, pcs: PcEntry[]): ContentPack {
+  const settings = mergeSettings(DEFAULT_SETTINGS, pack.meta.settings);
+  const out: ContentPack = { ...pack, units: [...pack.units], skills: [...pack.skills], defenses: [...pack.defenses] };
+  for (const pc of pcs) {
+    const c = convertPc(pc, settings);
+    out.units.push(c.unit);
+    out.skills.push(...c.skills);
+    out.defenses.push(...c.defenses);
+  }
+  return out;
 }
 
 /** 從內容包挑出場單位，建一場戰鬥 */
@@ -50,7 +65,7 @@ export function setupBattle(pack: ContentPack, unitIds: string[], seed: number):
 }
 
 /** 下一個還沒排的 PL 格要怎麼排（一次一格，因為拿牌後亮出的牌會變） */
-function nextAllyPlan(s: BattleState): { slot: string; plan: Plan } | null {
+export function nextAllyPlan(s: BattleState): { slot: string; plan: Plan } | null {
   const t = s.turnState;
   for (const sl of t.slots) {
     if (def(s, sl.unit).side !== 'ally' || sl.plan || s.units[sl.unit]!.dead) continue;
