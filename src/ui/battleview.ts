@@ -24,9 +24,10 @@ interface ViewState {
   error: string;
   editing: string | null;
   showAllLog: boolean;
+  openRolls: Set<number>;
 }
 
-const vs: ViewState = { error: '', editing: null, showAllLog: false };
+const vs: ViewState = { error: '', editing: null, showAllLog: false, openRolls: new Set() };
 
 export function renderBattle(root: HTMLElement, ses: Session, leave: () => void): void {
   const rerender = () => renderBattle(root, ses, leave);
@@ -268,7 +269,7 @@ function logBlock(ses: Session, rerender: () => void) {
         rolls.length
           ? h(
               'details',
-              {},
+              { open: vs.openRolls.has(i), ontoggle: (e: Event) => { if ((e.target as HTMLDetailsElement).open) vs.openRolls.add(i); else vs.openRolls.delete(i); } },
               h('summary', {}, `擲骰 ${rolls.length} 次（點一下可以改結果）`),
               h(
                 'div',
