@@ -111,3 +111,27 @@ textarea.short-area { width: 100%; box-sizing: border-box; min-height: 3rem; }
 .pattern-table td, .pattern-table th, .coins td, .coins th { border-bottom: none; padding: 0.15rem 0.4rem 0.15rem 0; }
 label.file input { max-width: 14rem; }
 textarea.json, textarea.short-area { min-height: 3rem; }
+
+/* 被動積木編輯器（#21） */
+.block-card { border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; margin: 0.4rem 0; background: var(--soft); }
+.block-card.has-error { border-color: var(--enemy); }
+.block-head { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.block-name { font-weight: 600; flex: 1; min-width: 8rem; }
+.row-btns { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
+.block-line { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.block-line.col { align-items: flex-start; }
+.bl { font-weight: 600; min-width: 4.5rem; }
+.effects { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; min-width: 16rem; }
+.effect-row { border-left: 3px solid var(--ally); padding: 0.25rem 0.5rem; background: color-mix(in srgb, currentColor 3%, transparent); border-radius: 4px; }
+.effect-head { display: flex; gap: 0.4rem; align-items: center; justify-content: space-between; }
+.effect-fields { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin-top: 0.25rem; }
+.bf { display: inline-flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.bf-l { font-size: 0.85rem; opacity: 0.75; }
+.cond, .sel { display: inline-flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.cond-list { display: flex; flex-direction: column; gap: 0.25rem; padding-left: 0.7rem; border-left: 2px dashed var(--line); }
+.expr { display: inline-flex; gap: 0.3rem; align-items: center; }
+.expr-in { font-family: ui-monospace, monospace; min-width: 7rem; }
+.expr-in.bad { border-color: var(--enemy); }
+.field-error.inline { font-size: 0.8rem; }
+.blk-sub { margin-top: 0.3rem; }
+.blk-sub > summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }

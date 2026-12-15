@@ -22,7 +22,7 @@ export const HOOKS = {
   clashLose: '拚點敗',
   clashEnd: '拚點結束',
   attackStart: '攻擊開始',
-  coinFlip: '攻擊擲幣時',
+  coinFlip: '擲硬幣時（拚點每輪、攻擊每枚）',
   coinHeads: '擲出正面',
   coinTails: '擲出反面',
   beforeHit: '命中前（攻擊方）',

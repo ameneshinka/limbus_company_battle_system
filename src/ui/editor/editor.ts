@@ -3,6 +3,7 @@ import { BUILTIN_STATUSES, type AttackSkill, type Coin, type ContentPack, type D
 import { SAMPLE_PACK } from '../../content/samples';
 import { download, h, readFile } from '../dom';
 import * as F from './fields';
+import { blocksEditor, type BlockEnv } from './blocks';
 import { KIND_LABEL, addItem, check, clonePack, duplicateItem, emptyPack, errorsUnder, list, locate, moveItem, removeItem, renameId, usages, type Kind } from './packops';
 
 const DRAFT_KEY = 'lcbs.packDraft';
@@ -35,6 +36,11 @@ function saveDraft() {
   } catch {
     es.message = '瀏覽器存不下草稿（可能是無痕模式），記得匯出 JSON';
   }
+}
+
+/** 積木編輯器的選項來源；單位的被動多帶這個單位的輪替清單名稱 */
+function benv(pack: ContentPack, u?: UnitDef): BlockEnv {
+  return { pack, patternNames: u ? Object.keys(u.patterns ?? {}) : [] };
 }
 
 const DMG: [string, string][] = [['slash', '斬擊'], ['pierce', '突刺'], ['blunt', '打擊']];
@@ -333,7 +339,7 @@ function unitForm(pack: ContentPack, u: UnitDef, p: string, ctx: F.Ctx) {
     F.picks(ctx, o, 'defenses', p, '防禦技能', opts(pack.defenses)),
     isEnemy ? patternEditor(pack, u, p, ctx) : null,
     h('h3', {}, '被動'),
-    F.json(ctx, o, 'passives', p, '被動積木', '進階：JSON 格式；之後（#21）會換成下拉選單'),
+    blocksEditor(o, 'passives', `${p}.passives`, '被動積木', benv(pack, u), ctx, { hint: '每條＝什麼時候＋如果＋就做什麼', defaultHook: 'battleStart', json: F.json(ctx, o, 'passives', p, '被動積木（JSON）') }),
     h('details', {}, h('summary', {}, '更多（模組欄位）'),
       h('div', { class: 'grid2' },
         F.num(ctx, o, 'offenseLevel', p, '攻擊等級', '攻防等級模組開啟時才用', { optional: true }),
@@ -420,7 +426,7 @@ function coinsEditor(coins: Coin[], p: string, ctx: F.Ctx) {
     ...errorsUnder(ctx.errors, `${p}.coins`).filter((e) => !/\.coins\[\d+\]\.(effects|table)/.test(e.path)).map((e) => h('div', { class: 'field-error' }, e.message)),
     h('details', { open: coins.some((c) => c.effects || c.table) }, h('summary', {}, '硬幣效果（進階）'),
       coins.map((c, i) => h('div', {},
-        F.json(ctx, c as unknown as O, 'effects', `${p}.coins[${i}]`, `第 ${i + 1} 枚：命中效果`),
+        blocksEditor(c as unknown as O, 'effects', `${p}.coins[${i}].effects`, `第 ${i + 1} 枚：效果`, benv(es.pack!), ctx, { defaultHook: 'hit', json: F.json(ctx, c as unknown as O, 'effects', `${p}.coins[${i}]`, `第 ${i + 1} 枚：效果（JSON）`) }),
         F.json(ctx, c as unknown as O, 'table', `${p}.coins[${i}]`, `第 ${i + 1} 枚：隨機效果表`),
       )),
     ),
@@ -454,7 +460,7 @@ function skillForm(pack: ContentPack, s: AttackSkill, p: string, ctx: F.Ctx) {
     ),
     F.select(ctx, o, 'enhances', p, '這是哪個技能的強化版', opts(pack.skills.filter((x) => x.id !== s.id)), undefined, { optional: true }),
     h('details', { open: !!(s.effects || s.cost || s.forceTarget || s.tags) }, h('summary', {}, '進階'),
-      F.json(ctx, o, 'effects', p, '技能效果（積木）'),
+      blocksEditor(o, 'effects', `${p}.effects`, '技能效果（積木）', benv(pack), ctx, { hint: '只在使用這個技能時有效', defaultHook: 'useSkill', json: F.json(ctx, o, 'effects', p, '技能效果（JSON）') }),
       F.json(ctx, o, 'cost', p, '消耗資源', '例如 {"ammo":1}', {}),
       F.json(ctx, o, 'forceTarget', p, '強制目標', '例如 {"lowest":"hp"}', {}),
       F.json(ctx, o, 'tags', p, '標籤', '例如 ["burn"]，給被動條件用'),
@@ -476,7 +482,7 @@ function defenseForm(d: DefenseSkill, p: string, ctx: F.Ctx) {
     coinsEditor((d.coins ??= [{ power: 3 }]), p, ctx),
     F.text(ctx, o, 'description', p, '說明', undefined, { multiline: true }),
     h('details', { open: !!(d.effects || d.tags) }, h('summary', {}, '進階'),
-      F.json(ctx, o, 'effects', p, '效果（積木）'),
+      blocksEditor(o, 'effects', `${p}.effects`, '效果（積木）', benv(es.pack!), ctx, { defaultHook: 'defenseSuccess', json: F.json(ctx, o, 'effects', p, '效果（JSON）') }),
       F.json(ctx, o, 'tags', p, '標籤'),
     ),
   );
@@ -506,7 +512,7 @@ function statusForm(s: StatusDef, p: string, ctx: F.Ctx) {
     F.text(ctx, o, 'description', p, '說明', '滑鼠移到狀態上時顯示', { multiline: true }),
     h('details', { open: !!(s.mods || s.blocks) }, h('summary', {}, '效果（進階）'),
       F.json(ctx, o, 'mods', p, '數值修正', '例如 {"clashPower":"floor(potency / 3)"}', {}),
-      F.json(ctx, o, 'blocks', p, '觸發規則（積木）'),
+      blocksEditor(o, 'blocks', `${p}.blocks`, '觸發規則（積木）', benv(es.pack!), ctx, { hint: '算式裡用 potency、count 讀這個狀態的強度、次數', defaultHook: 'turnEnd', json: F.json(ctx, o, 'blocks', p, '觸發規則（JSON）') }),
     ),
   );
 }
@@ -519,7 +525,7 @@ function skillSetForm(pack: ContentPack, s: SkillSet, p: string, ctx: F.Ctx) {
     h('p', { class: 'hint' }, '轉階段時用被動的「換技能組」效果切過去，下回合開始生效；可以選取代或追加。'),
     F.text(ctx, o, 'name', p, '名稱'),
     F.picks(ctx, o, 'skills', p, '這組的攻擊技能', opts(pack.skills)),
-    F.json(ctx, o, 'passives', p, '這組啟用時才有的被動（積木）'),
+    blocksEditor(o, 'passives', `${p}.passives`, '這組啟用時才有的被動（積木）', benv(pack), ctx, { defaultHook: 'turnStart', json: F.json(ctx, o, 'passives', p, '被動（JSON）') }),
   );
 }
 
