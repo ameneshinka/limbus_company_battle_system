@@ -79,3 +79,35 @@ label.choice.on { background: var(--soft); }
 details { margin: 0.4rem 0; }
 summary { cursor: pointer; }
 textarea { font: inherit; font-family: ui-monospace, monospace; width: 100%; min-height: 10rem; box-sizing: border-box; }
+
+/* 編輯器 */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.8rem 0 0.4rem; border-bottom: 2px solid var(--line); }
+.tab { border-radius: 6px 6px 0 0; border-bottom: none; }
+.tab.on { background: var(--ally); color: white; }
+.has-error { border-color: var(--enemy) !important; }
+.tab.has-error:not(.on) { color: var(--enemy); }
+.ok { background: color-mix(in srgb, var(--hp) 14%, transparent); border: 1px solid var(--hp); border-radius: 8px; padding: 0.4rem 0.8rem; margin: 0.5rem 0; }
+.editor-body { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 760px) { .editor-body { grid-template-columns: 1fr; } }
+.item-list { display: flex; flex-direction: column; gap: 0.3rem; position: sticky; top: 0.5rem; max-height: 90vh; overflow: auto; }
+.item { display: flex; justify-content: space-between; gap: 0.5rem; text-align: left; }
+.item.on { outline: 2px solid var(--ally); }
+.item.has-error { color: var(--enemy); }
+.form .field { margin: 0.5rem 0; }
+.field-label { display: flex; flex-wrap: wrap; gap: 0.5rem; font-weight: 600; margin-bottom: 0.15rem; }
+.hint { font-weight: 400; font-size: 0.85rem; opacity: 0.65; }
+.field input[type=text], .field select { min-width: 14rem; max-width: 100%; }
+.field-error { color: var(--enemy); font-size: 0.9rem; }
+.field.check label { font-weight: 400; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 1rem; }
+.picks { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.pick { border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.6rem; font-size: 0.9rem; }
+.pick.on { background: color-mix(in srgb, var(--ally) 18%, transparent); }
+.pick.bad { color: var(--enemy); }
+textarea.json { font-family: ui-monospace, monospace; font-size: 0.85rem; width: 100%; box-sizing: border-box; }
+textarea.json.bad { border-color: var(--enemy); }
+textarea.short-area { width: 100%; box-sizing: border-box; min-height: 3rem; }
+.pattern { border: 1px dashed var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; margin: 0.4rem 0; }
+.pattern-table td, .pattern-table th, .coins td, .coins th { border-bottom: none; padding: 0.15rem 0.4rem 0.15rem 0; }
+label.file input { max-width: 14rem; }
+textarea.json, textarea.short-area { min-height: 3rem; }

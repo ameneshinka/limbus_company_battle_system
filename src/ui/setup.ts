@@ -49,8 +49,13 @@ function freshState(pack: ContentPack): SetupState {
 
 let st: SetupState = freshState(SAMPLE_PACK);
 
-export function renderSetup(root: HTMLElement, start: (s: Session) => void): void {
-  const rerender = () => renderSetup(root, start);
+/** 從編輯器帶內容包過來開戰 */
+export function useSetupPack(pack: ContentPack): void {
+  st = freshState(pack);
+}
+
+export function renderSetup(root: HTMLElement, start: (s: Session) => void, openEditor: () => void = () => {}): void {
+  const rerender = () => renderSetup(root, start, openEditor);
   const { pack } = st;
   const enemiesAll = pack.units.filter((u) => u.side === 'enemy');
   const alliesAll = pack.units.filter((u) => u.side === 'ally');
@@ -135,7 +140,10 @@ export function renderSetup(root: HTMLElement, start: (s: Session) => void): voi
       h('h2', {}, '1. 內容包'),
       h('p', {}, `目前：${pack.meta.name}`),
       h('label', { class: 'file' }, '換一個內容包（.json）', h('input', { type: 'file', accept: '.json,application/json', onchange: (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void loadPack(f); } })),
-      pack !== SAMPLE_PACK ? h('button', { onclick: () => { st = freshState(SAMPLE_PACK); rerender(); } }, '換回內建範例') : null,
+      h('div', { class: 'row' },
+        pack !== SAMPLE_PACK ? h('button', { onclick: () => { st = freshState(SAMPLE_PACK); rerender(); } }, '換回內建範例') : null,
+        h('button', { onclick: openEditor }, '打開內容包編輯器'),
+      ),
       st.packErrors.length ? h('div', { class: 'error' }, h('strong', {}, '內容包有錯，沒有載入：'), h('ul', {}, st.packErrors.slice(0, 20).map((m) => h('li', {}, m)))) : null,
     ),
     h(
