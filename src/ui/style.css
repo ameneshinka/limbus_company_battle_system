@@ -158,3 +158,10 @@ ul.plain li.enemy { border-left-color: var(--enemy); }
   .copy input.link { width: 12rem; }
   .online .seats, .online .seats tr, .online .seats td, .online .seats th { display: block; border: 0; }
 }
+
+/* 試打、角卡預覽（#22） */
+.tab.tool { font-style: italic; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 0.2rem 0.5rem; text-align: left; }
+.coc-num { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0.2rem 0.6rem 0.2rem 0; }
+.coc-attack { border: 1px solid var(--line); border-radius: 6px; margin: 0.5rem 0; padding: 0.3rem 0.6rem; }
+.coc-result { margin: 0.8rem 0; }

@@ -4,11 +4,14 @@ import { SAMPLE_PACK } from '../../content/samples';
 import { download, h, readFile } from '../dom';
 import * as F from './fields';
 import { blocksEditor, type BlockEnv } from './blocks';
+import { cocTab, trialTab } from './trialview';
 import { KIND_LABEL, addItem, check, clonePack, duplicateItem, emptyPack, errorsUnder, list, locate, moveItem, removeItem, renameId, usages, type Kind } from './packops';
 
 const DRAFT_KEY = 'lcbs.packDraft';
-type Tab = 'meta' | Kind;
-const TABS: Tab[] = ['meta', 'units', 'skills', 'defenses', 'statuses', 'skillSets', 'encounters'];
+type Tab = 'meta' | Kind | 'trial' | 'coc';
+const TABS: Tab[] = ['meta', 'units', 'skills', 'defenses', 'statuses', 'skillSets', 'encounters', 'trial', 'coc'];
+const EXTRA_LABEL = { meta: '內容包', trial: '試打', coc: '角卡預覽' } as const;
+const isKind = (t: Tab): t is Kind => !(t in EXTRA_LABEL);
 
 interface EdState {
   pack: ContentPack | null;
@@ -114,9 +117,9 @@ export function renderEditor(root: HTMLElement, nav: { toSetup: (pack?: ContentP
     'nav',
     { class: 'tabs' },
     TABS.map((t) => {
-      const n = t === 'meta' ? errors.filter((e) => !locate(e.path)).length : errors.filter((e) => locate(e.path)?.kind === t).length;
-      const count = t === 'meta' ? '' : ` ${list(pack, t).length}`;
-      return h('button', { class: `tab ${es.tab === t ? 'on' : ''} ${n ? 'has-error' : ''}`, onclick: () => { es.tab = t; es.idError = ''; rerender(); } }, `${t === 'meta' ? '內容包' : KIND_LABEL[t]}${count}${n ? ` ⚠${n}` : ''}`);
+      const n = t === 'meta' ? errors.filter((e) => !locate(e.path)).length : isKind(t) ? errors.filter((e) => locate(e.path)?.kind === t).length : 0;
+      const count = isKind(t) ? ` ${list(pack, t).length}` : '';
+      return h('button', { class: `tab ${es.tab === t ? 'on' : ''} ${n ? 'has-error' : ''} ${isKind(t) || t === 'meta' ? '' : 'tool'}`, onclick: () => { es.tab = t; es.idError = ''; rerender(); } }, `${isKind(t) ? KIND_LABEL[t] : EXTRA_LABEL[t]}${count}${n ? ` ⚠${n}` : ''}`);
     }),
   );
 
@@ -147,7 +150,14 @@ export function renderEditor(root: HTMLElement, nav: { toSetup: (pack?: ContentP
       )
     : h('div', { class: 'ok' }, '檢查通過，可以開戰。');
 
-  const body = es.tab === 'meta' ? metaForm(pack, ctx) : listAndForm(pack, es.tab, ctx, rerender);
+  const body =
+    es.tab === 'meta'
+      ? metaForm(pack, ctx)
+      : es.tab === 'trial'
+        ? trialTab(pack, rerender)
+        : es.tab === 'coc'
+          ? cocTab(pack, (msg) => { es.message = msg; saveDraft(); rerender(); }, rerender)
+          : listAndForm(pack, es.tab, ctx, rerender);
   root.replaceChildren(header, bar, es.message ? h('div', { class: 'ok' }, es.message) : document.createTextNode(''), status, tabs, body);
 }
 
