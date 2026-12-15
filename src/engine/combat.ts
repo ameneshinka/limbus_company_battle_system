@@ -260,8 +260,10 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
       s.settings,
     );
     const damage = hit.mult === 0 ? baseDamage : Math.max(0, Math.floor(baseDamage * (1 + hit.mult) + 1e-9));
+    // 「命中」要排在這一下造成的失衡、倒下之前，紀錄才讀得通
+    const at = ctx.events.length;
     const r = applyDamage(ctx, tid, damage, { source: use.unit, canStagger: true, shieldMult: hit.shieldMult });
-    ctx.events.push({ kind: 'hit', attacker: use.unit, target: tid, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
+    ctx.events.splice(at, 0, { kind: 'hit', attacker: use.unit, target: tid, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
     const after = { self: use.unit, target: tid, use, coin: slot, heads, power, damage, clashCount };
     if (crit) fire(ctx, 'crit', after);
     fire(ctx, 'hit', after);

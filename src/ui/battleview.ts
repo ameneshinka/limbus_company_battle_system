@@ -127,14 +127,14 @@ export function renderBattle(root: HTMLElement, ses: Session, leave: () => void)
 
   function editPanel(s: BattleState, id: string, u: UnitState) {
     const num = (label: string, field: 'hp' | 'sp' | 'shield', value: number) =>
-      h('label', {}, label, h('input', { type: 'number', value, onchange: (e: Event) => act({ type: 'kpSet', unit: id, field, value: Number((e.target as HTMLInputElement).value) }) }));
+      h('label', {}, label, h('input', { type: 'number', class: 'short', value, onchange: (e: Event) => act({ type: 'kpSet', unit: id, field, value: Number((e.target as HTMLInputElement).value) }) }));
     let sid = Object.keys(s.statusDefs)[0] ?? '';
     let pot = 1;
     let cnt = 1;
     return h(
       'div',
       { class: 'edit' },
-      h('div', { class: 'row' }, num('血量', 'hp', u.hp), num('理智', 'sp', u.sp), num('護盾', 'shield', u.shield)),
+      h('div', { class: 'row' }, num('血量', 'hp', u.hp), s.defs[id]!.sanity.enabled ? num('理智', 'sp', u.sp) : null, num('護盾', 'shield', u.shield)),
       h(
         'div',
         { class: 'row' },
