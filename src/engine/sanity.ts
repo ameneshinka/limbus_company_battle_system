@@ -2,6 +2,7 @@
 
 import type { Ctx } from './state';
 import { def, unit } from './state';
+import { fire } from './passives';
 
 /** 正面率 = 50% + 理智%（夾在 0～100%） */
 export function headsChance(sp: number): number {
@@ -51,6 +52,7 @@ export function sanityTurnStart(ctx: Ctx): void {
       u.panicPending = false;
       u.panicked = true;
       ctx.events.push({ kind: 'panic', unit: id });
+      fire(ctx, 'panic', { self: id });
       continue;
     }
     const lowAt = d.sanity.lowMoraleAt === undefined ? s.settings.sanity.lowMoraleAt : d.sanity.lowMoraleAt;

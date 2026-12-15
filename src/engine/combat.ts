@@ -1,10 +1,12 @@
 // 擲幣與拚點（issue #6）、單方面攻擊（issue #7）、防禦技能（issue #10）
 
 import type { AttackSkill, Coin, DamageType, DefenseSkill, SkillTraits } from './model';
+import type { PowerKind } from './blocks';
 import type { Ctx } from './state';
 import { canAct, def, defense, name, unit } from './state';
 import { headsChance, addSp } from './sanity';
 import { applyDamage, computeDamage } from './damage';
+import { fire, modsOf } from './passives';
 
 export type CoinStatus = 'active' | 'broken' | 'spentUnbreakable';
 
@@ -13,6 +15,8 @@ export interface CoinSlot {
   /** 原本是第幾枚（0 起算） */
   index: number;
   status: CoinStatus;
+  /** 效果讓這枚硬幣這次變成不可碎 */
+  unbreakable?: boolean;
 }
 
 /** 一次「使用技能」：誰、用哪個技能、硬幣現在的狀況 */
@@ -24,6 +28,8 @@ export interface SkillUse {
   coins: CoinSlot[];
   damageType?: DamageType;
   traits: SkillTraits;
+  /** 被動或技能效果給的額外威力（只對這次使用有效） */
+  extra: Record<PowerKind, number>;
 }
 
 export function useSkill(ctx: Ctx, unitId: string, sk: AttackSkill | DefenseSkill): SkillUse {
@@ -35,7 +41,13 @@ export function useSkill(ctx: Ctx, unitId: string, sk: AttackSkill | DefenseSkil
     coins: sk.coins.map((coin, index) => ({ coin, index, status: 'active' as CoinStatus })),
     ...(sk.damageType ? { damageType: sk.damageType } : {}),
     traits: 'traits' in sk && sk.traits ? sk.traits : {},
+    extra: { base: 0, coin: 0, clash: 0, final: 0 },
   };
+}
+
+/** 宣告使用技能：觸發「使用技能時」 */
+export function beginUse(ctx: Ctx, use: SkillUse, target: string | null, opp?: SkillUse): void {
+  fire(ctx, 'useSkill', { self: use.unit, target, use, ...(opp ? { oppUse: opp } : {}) });
 }
 
 function floorPower(ctx: Ctx, p: number): number {
@@ -60,13 +72,14 @@ function levelClashBonus(ctx: Ctx, me: string, other: string): number {
 
 /** 擲所有剩下的硬幣，算出這一下的拚點威力 */
 function clashPower(ctx: Ctx, use: SkillUse, other: string): number {
-  const m = unit(ctx.s, use.unit).mods;
-  let p = use.basePower + m.basePower + m.clashPower + levelClashBonus(ctx, use.unit, other);
+  const m = modsOf(ctx.s, use.unit);
+  const x = use.extra;
+  let p = use.basePower + m.basePower + x.base + m.clashPower + x.clash + levelClashBonus(ctx, use.unit, other);
   for (const slot of use.coins) {
     if (slot.status !== 'active') continue;
-    if (flip(ctx, use, slot, '拚點')) p += slot.coin.power + m.coinPower;
+    if (flip(ctx, use, slot, '拚點')) p += slot.coin.power + m.coinPower + x.coin;
   }
-  return floorPower(ctx, p);
+  return floorPower(ctx, p + m.finalPower + x.final);
 }
 
 function activeCount(use: SkillUse): number {
@@ -78,7 +91,7 @@ function breakOne(ctx: Ctx, loser: SkillUse, winner: SkillUse): void {
   const slot = loser.coins.find((c) => c.status === 'active');
   if (!slot) return;
   const excision = winner.coins.some((c) => c.status === 'active' && c.coin.excision);
-  if (slot.coin.unbreakable && !excision) slot.status = 'spentUnbreakable';
+  if ((slot.coin.unbreakable || slot.unbreakable) && !excision) slot.status = 'spentUnbreakable';
   else slot.status = 'broken';
   ctx.events.push({ kind: 'coinBroken', unit: loser.unit, coinIndex: slot.index, unbreakable: slot.status === 'spentUnbreakable' });
 }
@@ -96,6 +109,9 @@ export interface ClashResult {
 export function resolveClash(ctx: Ctx, a: SkillUse, b: SkillUse): ClashResult {
   const s = ctx.s;
   ctx.events.push({ kind: 'clashStart', a: a.unit, b: b.unit, aSkill: a.skillName, bSkill: b.skillName });
+  const scopeOf = (me: SkillUse, opp: SkillUse, extra: object = {}) => ({ self: me.unit, target: opp.unit, use: me, oppUse: opp, ...extra });
+  fire(ctx, 'clashStart', scopeOf(a, b));
+  fire(ctx, 'clashStart', scopeOf(b, a));
   let clashCount = 0;
   while (activeCount(a) > 0 && activeCount(b) > 0) {
     if (clashCount >= s.settings.clash.maxExchanges) {
@@ -111,11 +127,18 @@ export function resolveClash(ctx: Ctx, a: SkillUse, b: SkillUse): ClashResult {
     if (winner === a) breakOne(ctx, b, a);
     else if (winner === b) breakOne(ctx, a, b);
     // 平手：都不碎，重擲（settings.clash.tie = 'reflip'）
+    fire(ctx, 'clashFlip', scopeOf(a, b, { clashCount, power: pa }));
+    fire(ctx, 'clashFlip', scopeOf(b, a, { clashCount, power: pb }));
+    if (unit(s, a.unit).dead || unit(s, b.unit).dead) break;
   }
   const winner = activeCount(a) > 0 ? a : b;
   const loser = winner === a ? b : a;
   ctx.events.push({ kind: 'clashEnd', winner: winner.unit, loser: loser.unit, clashCount });
   addSp(ctx, winner.unit, s.settings.sanity.clashWin, '拚點勝');
+  fire(ctx, 'clashWin', scopeOf(winner, loser, { clashCount }));
+  fire(ctx, 'clashLose', scopeOf(loser, winner, { clashCount }));
+  fire(ctx, 'clashEnd', scopeOf(a, b, { clashCount }));
+  fire(ctx, 'clashEnd', scopeOf(b, a, { clashCount }));
 
   const target = loser.unit;
   resolveAttack(ctx, winner, target, clashCount, { allowDefense: false });
@@ -148,6 +171,7 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
   const coins = use.coins.filter((c) => c.status === 'active');
   if (coins.length === 0 || atk.dead || tgt.dead) return;
   ctx.events.push({ kind: 'attackStart', attacker: use.unit, target: targetId, skill: use.skillName, coins: coins.length });
+  fire(ctx, 'attackStart', { self: use.unit, target: targetId, use, clashCount });
 
   const defend = opt.allowDefense && !use.traits.undefendable;
   const armed = s.armedDefenses[targetId] ?? [];
@@ -158,43 +182,64 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
   // 防守：被攻擊時先擲一次，產生護盾
   if (guardId) {
     const g = useSkill(ctx, targetId, defense(s, guardId));
-    let gp = g.basePower + tgt.mods.basePower;
-    for (const slot of g.coins) if (flip(ctx, g, slot, '防守')) gp += slot.coin.power + tgt.mods.coinPower;
-    gp = floorPower(ctx, gp + tgt.mods.finalPower);
+    const tm = modsOf(s, targetId);
+    let gp = g.basePower + tm.basePower;
+    for (const slot of g.coins) if (flip(ctx, g, slot, '防守')) gp += slot.coin.power + tm.coinPower;
+    gp = floorPower(ctx, gp + tm.finalPower);
     const amount = Math.floor(gp * s.settings.defense.shieldRatio + 1e-9);
     tgt.shield += amount;
     ctx.events.push({ kind: 'shield', unit: targetId, amount });
     consumeDefense(ctx, targetId, guardId);
+    fire(ctx, 'defenseSuccess', { self: targetId, target: use.unit, use: g, oppUse: use, defenseKind: 'guard' });
   }
 
-  let running = use.basePower + atk.mods.basePower;
+  let running = 0;
   for (const slot of coins) {
     if (atk.dead || tgt.dead) break;
-    if (flip(ctx, use, slot, '攻擊')) running += slot.coin.power + atk.mods.coinPower;
-    const power = opt.fixedPowerOne ? 1 : floorPower(ctx, running + atk.mods.finalPower);
+    const am = modsOf(s, use.unit);
+    const base = use.basePower + am.basePower + use.extra.base;
+    // 流血之類「擲攻擊硬幣時」的效果
+    fire(ctx, 'coinFlip', { self: use.unit, target: targetId, use, coin: slot, clashCount });
+    if (atk.dead) break;
+    const heads = flip(ctx, use, slot, '攻擊');
+    const coinExtra = { power: 0 };
+    fire(ctx, heads ? 'coinHeads' : 'coinTails', { self: use.unit, target: targetId, use, coin: slot, heads, coinExtra, clashCount });
+    if (heads) running += slot.coin.power + am.coinPower + use.extra.coin + coinExtra.power;
+    const power = opt.fixedPowerOne ? 1 : floorPower(ctx, base + running + am.finalPower + use.extra.final);
 
     if (evadeId && !evadeFailed) {
       const e = useSkill(ctx, targetId, defense(s, evadeId));
-      let ep = e.basePower + tgt.mods.basePower;
-      for (const es of e.coins) if (flip(ctx, e, es, '閃避')) ep += es.coin.power + tgt.mods.coinPower;
-      ep = floorPower(ctx, ep + tgt.mods.finalPower);
+      const tm = modsOf(s, targetId);
+      let ep = e.basePower + tm.basePower;
+      for (const es of e.coins) if (flip(ctx, e, es, '閃避')) ep += es.coin.power + tm.coinPower;
+      ep = floorPower(ctx, ep + tm.finalPower);
       const success = ep > power || (ep === power && s.settings.defense.evadeTie === 'success');
       ctx.events.push({ kind: 'evade', target: targetId, coinIndex: slot.index, evadePower: ep, attackPower: power, success });
-      if (success) continue;
+      if (success) {
+        fire(ctx, 'evadeSuccess', { self: targetId, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
+        fire(ctx, 'defenseSuccess', { self: targetId, target: use.unit, use: e, oppUse: use, power: ep, defenseKind: 'evade' });
+        continue;
+      }
       evadeFailed = true;
     }
 
+    const atkMods = modsOf(s, use.unit);
     let crit = false;
-    if (atk.mods.critChance > 0) crit = ctx.roller.chance(atk.mods.critChance, `${name(s, use.unit)} 暴擊判定`);
+    if (atkMods.critChance > 0) crit = ctx.roller.chance(Math.min(1, atkMods.critChance), `${name(s, use.unit)} 暴擊判定`);
+    const hit = { mult: 0, shieldMult: 0 };
+    const hitScope = { self: use.unit, target: targetId, use, coin: slot, heads, power, clashCount, hit };
+    fire(ctx, 'beforeHit', hitScope);
+    fire(ctx, 'beforeHitTaken', { ...hitScope, self: targetId, target: use.unit, use: undefined, oppUse: use, coin: undefined });
+    if (atk.dead || tgt.dead) break;
     const tdef = def(s, targetId);
     const resistTier = use.damageType ? tdef.resist?.[use.damageType] : undefined;
-    const { damage } = computeDamage(
+    const { damage: baseDamage } = computeDamage(
       {
         power,
         clashCount,
         crit,
-        attacker: atk.mods,
-        target: tgt.mods,
+        attacker: atkMods,
+        target: modsOf(s, targetId, use.damageType),
         targetStaggerLevel: tgt.staggerLevel,
         ...(use.damageType ? { damageType: use.damageType } : {}),
         ...(resistTier ? { resistMultiplier: s.settings.resist[resistTier] } : {}),
@@ -203,9 +248,15 @@ export function resolveAttack(ctx: Ctx, use: SkillUse, targetId: string, clashCo
       },
       s.settings,
     );
-    const r = applyDamage(ctx, targetId, damage, { source: use.unit, canStagger: true });
+    const damage = hit.mult === 0 ? baseDamage : Math.max(0, Math.floor(baseDamage * (1 + hit.mult) + 1e-9));
+    const r = applyDamage(ctx, targetId, damage, { source: use.unit, canStagger: true, shieldMult: hit.shieldMult });
     ctx.events.push({ kind: 'hit', attacker: use.unit, target: targetId, coinIndex: slot.index, power, damage, toShield: r.toShield, toHp: r.toHp, crit });
+    const after = { self: use.unit, target: targetId, use, coin: slot, heads, power, damage, clashCount };
+    if (crit) fire(ctx, 'crit', after);
+    fire(ctx, 'hit', after);
+    fire(ctx, 'hitTaken', { ...after, self: targetId, target: use.unit, use: undefined, oppUse: use, coin: undefined });
   }
+  fire(ctx, 'attackEnd', { self: use.unit, target: targetId, use, clashCount });
   if (evadeId) consumeDefense(ctx, targetId, evadeId);
 
   // 反擊：被單方面攻擊後，用反擊技能打回去

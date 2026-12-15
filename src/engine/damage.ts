@@ -8,6 +8,7 @@ import type { Ctx } from './state';
 import { def, unit } from './state';
 import { thresholdHp } from './coc';
 import { onDeath } from './sanity';
+import { fire, fireHpBelow } from './passives';
 
 export interface DamageInput {
   power: number;
@@ -61,6 +62,8 @@ export interface ApplyOptions {
   canStagger: boolean;
   /** true＝不被護盾擋（預設會被擋） */
   ignoreShield?: boolean;
+  /** 對護盾的額外倍率（0.5＝對護盾多 50%） */
+  shieldMult?: number;
 }
 
 export interface ApplyResult {
@@ -77,22 +80,32 @@ export function applyDamage(ctx: Ctx, targetId: string, amount: number, opt: App
   let rest = amount;
   let toShield = 0;
   if (!opt.ignoreShield && u.shield > 0) {
-    toShield = Math.min(u.shield, rest);
+    const m = 1 + Math.max(0, opt.shieldMult ?? 0);
+    // 對護盾倍率 m：1 點傷害打掉 m 點護盾
+    const absorbed = Math.min(rest, Math.ceil(u.shield / m - 1e-9));
+    toShield = Math.min(u.shield, Math.floor(absorbed * m + 1e-9));
     u.shield -= toShield;
-    rest -= toShield;
+    rest -= absorbed;
   }
   const before = u.hp;
   u.hp = Math.max(0, u.hp - rest);
   const toHp = before - u.hp;
   let staggered = false;
   if (opt.canStagger && toHp > 0 && u.hp > 0) staggered = checkStagger(ctx, targetId);
+  if (toHp > 0) fireHpBelow(ctx, targetId, before, u.hp);
   let killed = false;
-  if (u.hp <= 0) {
+  if (u.hp <= 0 && !u.dead) {
     u.dead = true;
     u.actionsCancelled = true;
     killed = true;
     ctx.events.push({ kind: 'death', unit: targetId, by: opt.source });
     onDeath(ctx, targetId, opt.source);
+    fire(ctx, 'death', { self: targetId, target: opt.source });
+    if (opt.source && !unit(ctx.s, opt.source).dead) fire(ctx, 'kill', { self: opt.source, target: targetId });
+    const side = def(ctx.s, targetId).side;
+    for (const id of ctx.s.order) {
+      if (id !== targetId && !unit(ctx.s, id).dead && def(ctx.s, id).side === side) fire(ctx, 'allyDeath', { self: id, target: targetId });
+    }
   }
   return { toShield, toHp, staggered, killed };
 }
@@ -107,6 +120,13 @@ export function checkStagger(ctx: Ctx, id: string): boolean {
   const crossed = u.thresholds.filter((pct) => u.hp <= thresholdHp(d.maxHp, pct));
   if (crossed.length === 0) return false;
   u.thresholds = u.thresholds.filter((pct) => !crossed.includes(pct));
+  // 「失衡時」的被動可以取消這次失衡（跨過的閾值仍然用掉）
+  const staggerCancel = { cancel: false };
+  fire(ctx, 'stagger', { self: id, staggerCancel });
+  if (staggerCancel.cancel) {
+    ctx.events.push({ kind: 'note', text: `${d.name} 的失衡被效果取消` });
+    return false;
+  }
   u.staggerLevel = Math.min(3, u.staggerLevel + crossed.length);
   u.staggerUntilTurn = ctx.s.turn + 1;
   u.actionsCancelled = true;

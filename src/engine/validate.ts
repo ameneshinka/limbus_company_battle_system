@@ -4,6 +4,9 @@
 
 import type { ContentPack } from './model';
 import { loadSettings } from './settings';
+import { BUILTIN_STATUSES } from './statuses';
+import { checkBlocks } from './blockcheck';
+import { checkExpr } from './expr';
 
 export interface PackError {
   /** 出錯的位置，例如 units[2].skills[0] */
@@ -163,6 +166,60 @@ export function validatePack(input: unknown): PackError[] {
               err(`${ap}.weapon.damage`, `${label}第 ${j + 1} 個攻擊的傷害骰「${a.weapon.damage}」看不懂，要寫成 1D4、2D6+4 這種格式`);
           });
         if (!DEFENSE_KINDS.includes(pc.defense as string)) err(`${p}.defense`, `${label}的防禦技能只能是 guard、evade、counter`);
+      });
+  }
+
+  // 積木（被動、技能效果、狀態、技能組）
+  const statusIds = new Set(BUILTIN_STATUSES.map((s) => s.id));
+  if (pack.statuses !== undefined) {
+    if (!Array.isArray(pack.statuses)) err('statuses', 'statuses 要是清單');
+    else
+      pack.statuses.forEach((s: unknown) => {
+        if (isObj(s) && isStr(s.id)) statusIds.add(s.id);
+      });
+  }
+  const env = { statusIds };
+  const MOD_KEYS = ['damageUp', 'damageDown', 'fragile', 'protection', 'critChance', 'critBonus', 'basePower', 'coinPower', 'clashPower', 'finalPower', 'speed'];
+  if (Array.isArray(pack.statuses))
+    pack.statuses.forEach((s: unknown, i) => {
+      const p = `statuses[${i}]`;
+      if (!isObj(s)) return err(p, '狀態要是一個物件');
+      const label = `狀態「${isStr(s.name) ? s.name : s.id ?? i}」`;
+      if (!isStr(s.id)) err(`${p}.id`, `${label}缺少 id`);
+      if (!isStr(s.name)) err(`${p}.name`, `${label}缺少名稱`);
+      if (s.duration !== undefined && s.duration !== 'turn') err(`${p}.duration`, `${label}的 duration 只能是 "turn"（回合結束移除）或不寫`);
+      if (s.mods !== undefined) {
+        if (!isObj(s.mods)) err(`${p}.mods`, `${label}的數值修正要寫成 { "fragile": "potency" }`);
+        else
+          for (const [k, v] of Object.entries(s.mods)) {
+            if (!MOD_KEYS.includes(k)) err(`${p}.mods.${k}`, `${label}沒有「${k}」這種數值修正，可用：${MOD_KEYS.join('、')}`);
+            const m = typeof v === 'number' || typeof v === 'string' ? checkExpr(v) : '要填數字或算式';
+            if (m) err(`${p}.mods.${k}`, `${label}的修正算式有問題：${m}`);
+          }
+      }
+      if (s.damageTypes !== undefined && (!Array.isArray(s.damageTypes) || s.damageTypes.some((d) => !DAMAGE_TYPES.includes(d as string))))
+        err(`${p}.damageTypes`, `${label}的傷害類型只能是 slash、pierce、blunt`);
+      checkBlocks(s.blocks, `${p}.blocks`, err, env);
+    });
+  for (const [key, list] of [['skills', pack.skills], ['defenses', pack.defenses]] as const) {
+    if (!Array.isArray(list)) continue;
+    list.forEach((s: unknown, i) => {
+      if (!isObj(s)) return;
+      checkBlocks(s.effects, `${key}[${i}].effects`, err, env);
+      if (Array.isArray(s.coins)) s.coins.forEach((c: unknown, j) => isObj(c) && checkBlocks(c.effects, `${key}[${i}].coins[${j}].effects`, err, env));
+    });
+  }
+  if (Array.isArray(pack.units)) pack.units.forEach((u: unknown, i) => isObj(u) && checkBlocks(u.passives, `units[${i}].passives`, err, env));
+  if (pack.skillSets !== undefined) {
+    if (!Array.isArray(pack.skillSets)) err('skillSets', 'skillSets 要是清單');
+    else
+      pack.skillSets.forEach((k: unknown, i) => {
+        const p = `skillSets[${i}]`;
+        if (!isObj(k)) return err(p, '技能組要是一個物件');
+        claimId(k.id, p, '技能組');
+        if (!Array.isArray(k.skills)) err(`${p}.skills`, '技能組缺少技能清單');
+        else k.skills.forEach((id: unknown, j) => (!isStr(id) || !skillIds.has(id)) && err(`${p}.skills[${j}]`, `技能組引用了不存在的技能「${String(id)}」`));
+        checkBlocks(k.passives, `${p}.passives`, err, env);
       });
   }
 

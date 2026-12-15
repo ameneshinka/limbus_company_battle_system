@@ -6,8 +6,9 @@
 import type { BattleEvent } from './events';
 import { Roller, type RollRecord } from './rng';
 import type { BattleState, Ctx } from './state';
-import { canAct, def, defense, skill, unit } from './state';
-import { resolveAttack, resolveClash, useSkill } from './combat';
+import { canAct, def, defense, makeCtx, skill, unit } from './state';
+import { beginUse, resolveAttack, resolveClash, useSkill } from './combat';
+import { addStatus, expireTurnStatuses, fireAll, releasePending } from './passives';
 import { applyDamage, staggerTurnEnd } from './damage';
 import { addSp, sanityTurnEnd, sanityTurnStart } from './sanity';
 
@@ -24,6 +25,7 @@ export type Action =
   | { type: 'armDefense'; unit: string; defense: string }
   | { type: 'fixedDamage'; unit: string; amount: number; source: string; canStagger?: boolean }
   | { type: 'kpSet'; unit: string; field: 'hp' | 'sp' | 'shield' | 'staggerLevel' | 'dead'; value: number | boolean }
+  | { type: 'addStatus'; unit: string; status: string; potency: number; count: number }
   | { type: 'note'; text: string };
 
 /** 紀錄裡的一筆：動作＋KP 對這個動作裡第幾次擲骰的覆寫 */
@@ -53,8 +55,10 @@ export function newBattle(initial: BattleState): Battle {
 export function step(state: BattleState, entry: LogEntry): StepResult {
   const s = structuredClone(state);
   const roller = new Roller(s.rng, entry.overrides ?? {});
-  const ctx: Ctx = { s, roller, events: [] };
+  const ctx: Ctx = makeCtx(s, roller);
   apply(ctx, entry.action);
+  // 回合流程效果（issue #13～#15 接手）；目前先記下來給 KP 看
+  for (const r of ctx.requests) ctx.events.push({ kind: 'flow', unit: r.unit, effect: JSON.stringify(r.effect) });
   s.rng = roller.rngState;
   checkResult(ctx);
   return { state: s, events: ctx.events, rolls: roller.records };
@@ -72,15 +76,23 @@ function apply(ctx: Ctx, a: Action): void {
         u.shield = 0; // 上回合的護盾清空
         u.actionsCancelled = u.dead || u.staggerLevel > 0;
       }
+      for (const id of s.order) {
+        const u = unit(s, id);
+        for (const c of u.turnCounters) u.counters[c] = 0;
+      }
       sanityTurnStart(ctx);
       for (const id of s.order) {
         const u = unit(s, id);
         if (u.panicked) u.actionsCancelled = true;
       }
+      releasePending(ctx);
+      fireAll(ctx, 'turnStart');
       return;
     }
     case 'turnEnd': {
       ctx.events.push({ kind: 'turnEnd', turn: s.turn });
+      fireAll(ctx, 'turnEnd');
+      expireTurnStatuses(ctx);
       staggerTurnEnd(ctx);
       sanityTurnEnd(ctx);
       return;
@@ -90,12 +102,18 @@ function apply(ctx: Ctx, a: Action): void {
       const ub = unit(s, a.b.unit);
       if (ua.dead || ub.dead) return note(ctx, '有一方已陣亡，拚點取消');
       if (!canAct(ua) || !canAct(ub)) return note(ctx, '有一方這回合不能行動，拚點取消');
-      resolveClash(ctx, useSkill(ctx, a.a.unit, skill(s, a.a.skill)), useSkill(ctx, a.b.unit, skill(s, a.b.skill)));
+      const ka = useSkill(ctx, a.a.unit, skill(s, a.a.skill));
+      const kb = useSkill(ctx, a.b.unit, skill(s, a.b.skill));
+      beginUse(ctx, ka, kb.unit, kb);
+      beginUse(ctx, kb, ka.unit, ka);
+      resolveClash(ctx, ka, kb);
       return;
     }
     case 'attack': {
       if (!canAct(unit(s, a.attacker))) return note(ctx, '攻擊者這回合不能行動，攻擊取消');
-      resolveAttack(ctx, useSkill(ctx, a.attacker, skill(s, a.skill)), a.target, 0, { allowDefense: true });
+      const k = useSkill(ctx, a.attacker, skill(s, a.skill));
+      beginUse(ctx, k, a.target);
+      resolveAttack(ctx, k, a.target, 0, { allowDefense: true });
       return;
     }
     case 'armDefense': {
@@ -118,6 +136,10 @@ function apply(ctx: Ctx, a: Action): void {
         (u as unknown as Record<string, unknown>)[a.field] = a.value;
       }
       ctx.events.push({ kind: 'kpEdit', unit: a.unit, field: a.field, from, to: a.value });
+      return;
+    }
+    case 'addStatus': {
+      addStatus(ctx, a.unit, a.status, a.potency, a.count);
       return;
     }
     case 'note':

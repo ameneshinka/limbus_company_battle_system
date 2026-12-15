@@ -10,3 +10,8 @@ export * from './sanity';
 export * from './damage';
 export * from './combat';
 export * from './battle';
+export * from './expr';
+export * from './blocks';
+export * from './statuses';
+export * from './passives';
+export * from './blockcheck';

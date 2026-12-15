@@ -1,10 +1,12 @@
 // 戰鬥狀態與計算時共用的「現場」（context）
 
-import type { AttackSkill, ContentPack, DefenseSkill, UnitDef, UnitState } from './model';
+import type { AttackSkill, ContentPack, DefenseSkill, SkillSet, StatusDef, UnitDef, UnitState } from './model';
 import { emptyModifiers } from './model';
 import type { Roller } from './rng';
 import type { Settings } from './settings';
 import type { BattleEvent } from './events';
+import { BUILTIN_STATUSES } from './statuses';
+import type { FlowRequest } from './passives';
 
 export interface BattleState {
   turn: number;
@@ -15,6 +17,14 @@ export interface BattleState {
   defs: Record<string, UnitDef>;
   skills: Record<string, AttackSkill>;
   defenses: Record<string, DefenseSkill>;
+  /** 狀態詞條定義（內建＋內容包） */
+  statusDefs: Record<string, StatusDef>;
+  /** 技能組定義 */
+  skillSets: Record<string, SkillSet>;
+  /** 每個單位目前啟用的技能組 */
+  activeSets: Record<string, string[]>;
+  /** 本回合擲出的速度 */
+  speeds: Record<string, number>;
   /** 單位狀態（會變） */
   units: Record<string, UnitState>;
   /** 單位順序（內容包順序，同速時用） */
@@ -30,6 +40,14 @@ export interface Ctx {
   s: BattleState;
   roller: Roller;
   events: BattleEvent[];
+  /** 被動連鎖深度（防止無限觸發） */
+  depth: number;
+  /** 被動要求的回合流程效果（換速度、追加行動、轉階段……），由回合流程處理 */
+  requests: FlowRequest[];
+}
+
+export function makeCtx(s: BattleState, roller: Roller): Ctx {
+  return { s, roller, events: [], depth: 0, requests: [] };
 }
 
 export function initialUnitState(def: UnitDef, settings: Settings): UnitState {
@@ -48,6 +66,12 @@ export function initialUnitState(def: UnitDef, settings: Settings): UnitState {
     dead: false,
     actionsCancelled: false,
     mods: emptyModifiers(),
+    statuses: {},
+    pending: [],
+    counters: {},
+    turnCounters: [],
+    resources: {},
+    triggers: {},
   };
 }
 
@@ -57,6 +81,9 @@ export interface BattleSetup {
   skills: AttackSkill[];
   defenses: DefenseSkill[];
   seed: number;
+  /** 自訂狀態（同 id 蓋過內建） */
+  statuses?: StatusDef[];
+  skillSets?: SkillSet[];
 }
 
 export function createBattleState(setup: BattleSetup): BattleState {
@@ -73,6 +100,10 @@ export function createBattleState(setup: BattleSetup): BattleState {
     defs,
     skills: Object.fromEntries(setup.skills.map((s) => [s.id, s])),
     defenses: Object.fromEntries(setup.defenses.map((s) => [s.id, s])),
+    statusDefs: Object.fromEntries([...BUILTIN_STATUSES, ...(setup.statuses ?? [])].map((d) => [d.id, d])),
+    skillSets: Object.fromEntries((setup.skillSets ?? []).map((k) => [k.id, k])),
+    activeSets: {},
+    speeds: {},
     units,
     order: setup.units.map((u) => u.id),
     armedDefenses: {},

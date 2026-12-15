@@ -22,4 +22,7 @@ export type BattleEvent =
   | { kind: 'turnEnd'; turn: number }
   | { kind: 'battleEnd'; result: 'allyWin' | 'enemyWin' }
   | { kind: 'kpEdit'; unit: string; field: string; from: unknown; to: unknown }
+  | { kind: 'status'; unit: string; status: string; potency: number; count: number }
+  | { kind: 'heal'; unit: string; amount: number }
+  | { kind: 'flow'; unit: string; effect: string }
   | { kind: 'note'; text: string };

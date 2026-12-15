@@ -1,5 +1,8 @@
 // 資料模型（issue #4）
 //
+import type { Block } from './blocks';
+import type { Expr } from './expr';
+
 // 「定義」＝內容包裡寫好的東西（不會在戰鬥中改變）。
 // 「狀態」＝戰鬥中會變的數字（血量、理智、護盾……），放在 BattleState。
 
@@ -13,8 +16,8 @@ export interface Coin {
   unbreakable?: boolean;
   /** 切除硬幣：拚點時可以打碎對方的不可碎硬幣 */
   excision?: boolean;
-  /** 這枚硬幣專屬的效果（被動積木，issue #11 才會用到） */
-  effects?: unknown[];
+  /** 這枚硬幣專屬的效果（積木，通常用 coinHeads、hit 等觸發） */
+  effects?: Block[];
 }
 
 export interface SkillTraits {
@@ -37,8 +40,10 @@ export interface AttackSkill {
   traits?: SkillTraits;
   /** 攻擊權重：一次打幾個目標（預設 1） */
   attackWeight?: number;
-  /** 技能效果（被動積木，issue #11） */
-  effects?: unknown[];
+  /** 技能效果（積木，只在使用這個技能時有效） */
+  effects?: Block[];
+  /** 使用時要消耗的資源，例如 { "ammo": 1 } */
+  cost?: Record<string, number>;
 }
 
 export type DefenseKind = 'guard' | 'evade' | 'counter';
@@ -52,7 +57,7 @@ export interface DefenseSkill {
   coins: Coin[];
   damageType?: DamageType;
   tags?: string[];
-  effects?: unknown[];
+  effects?: Block[];
 }
 
 export interface PanicConfig {
@@ -88,8 +93,8 @@ export interface UnitDef {
   defenses: string[];
   /** 同速時比較用（PC 的 COC DEX） */
   dex?: number;
-  /** 被動（積木，issue #11） */
-  passives?: unknown[];
+  /** 被動（積木） */
+  passives?: Block[];
   /** 模組欄位：攻防等級（模組關閉時不用） */
   offenseLevel?: number;
   defenseLevel?: number;
@@ -127,8 +132,25 @@ export interface UnitState {
   dead: boolean;
   /** 本回合不能再行動（失衡、恐慌、效果） */
   actionsCancelled: boolean;
-  /** 數值修正；之後由狀態詞條（issue #12）每回合算好填進來 */
+  /** 基本數值修正（KP 或效果直接改的）；狀態詞條的修正另外即時算 */
   mods: Modifiers;
+  /** 身上的狀態：狀態 id → 強度、次數 */
+  statuses: Record<string, StatusStack>;
+  /** 下回合開始才發放的狀態 */
+  pending: { status: string; potency: number; count: number }[];
+  /** 計數器（本回合／整場） */
+  counters: Record<string, number>;
+  /** 每回合開始清零的計數器名稱 */
+  turnCounters: string[];
+  /** 自訂資源，例如彈藥 */
+  resources: Record<string, number>;
+  /** 被動觸發次數：積木 key → 本回合、整場次數 */
+  triggers: Record<string, { turn: number; n: number; total: number }>;
+}
+
+export interface StatusStack {
+  potency: number;
+  count: number;
 }
 
 export interface Modifiers {
@@ -149,6 +171,8 @@ export interface Modifiers {
   coinPower: number;
   clashPower: number;
   finalPower: number;
+  /** 速度加減（加速、束縛） */
+  speed: number;
 }
 
 export function emptyModifiers(): Modifiers {
@@ -163,7 +187,34 @@ export function emptyModifiers(): Modifiers {
     coinPower: 0,
     clashPower: 0,
     finalPower: 0,
+    speed: 0,
   };
+}
+
+// ---------- 狀態詞條 ----------
+
+export type ModKey = keyof Modifiers;
+
+export interface StatusDef {
+  id: string;
+  name: string;
+  /** 強度與次數上限（不填用設定檔） */
+  cap?: number;
+  /** turn＝回合結束時移除（例如易損、加速） */
+  duration?: 'turn';
+  /** 只看強度、不看次數（次數永遠當 1） */
+  potencyOnly?: boolean;
+  /** 這個狀態造成的固定傷害算「狀態傷害」（可被狀態傷害修正影響） */
+  damaging?: boolean;
+  /** 狀態傷害不會觸發失衡（例如流血） */
+  noStagger?: boolean;
+  /** 給數值修正；算式裡可用 potency、count */
+  mods?: Partial<Record<ModKey, Expr>>;
+  /** 只對某些傷害類型生效（例如斬擊易損） */
+  damageTypes?: DamageType[];
+  /** 觸發規則 */
+  blocks?: Block[];
+  description?: string;
 }
 
 // ---------- COC 角卡 ----------
@@ -211,6 +262,17 @@ export interface PcEntry {
   defense: DefenseKind;
 }
 
+// ---------- 技能組（轉階段、換技能組用，issue #15） ----------
+
+export interface SkillSet {
+  id: string;
+  name?: string;
+  /** 這組的攻擊技能 id */
+  skills: string[];
+  /** 這組啟用時才有效的被動 */
+  passives?: Block[];
+}
+
 // ---------- 內容包 ----------
 
 export interface ContentPack {
@@ -224,4 +286,8 @@ export interface ContentPack {
   defenses: DefenseSkill[];
   units: UnitDef[];
   pcs?: PcEntry[];
+  /** 自訂狀態或內建狀態的變體（同 id 會蓋過內建） */
+  statuses?: StatusDef[];
+  /** 技能組（轉階段用） */
+  skillSets?: SkillSet[];
 }
